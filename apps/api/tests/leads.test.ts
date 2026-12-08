@@ -67,3 +67,21 @@ test("lead creation validates input and rejects duplicate email inside one organ
   assert.equal(first.status, 201);
   assert.equal(second.status, 409);
 });
+
+test("logout revokes the server-side session", async () => {
+  const login = await request(app).post("/api/v1/auth/login").send({ email, password, organizationId });
+  assert.equal(login.status, 200);
+  const cookieHeader = login.headers["set-cookie"];
+  assert.ok(cookieHeader);
+  const cookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader).split(";")[0];
+
+  const beforeLogout = await request(app).get("/api/v1/auth/me").set("Cookie", cookie);
+  assert.equal(beforeLogout.status, 200);
+
+  const logout = await request(app).post("/api/v1/auth/logout").set("Cookie", cookie);
+  assert.equal(logout.status, 204);
+
+  const afterLogout = await request(app).get("/api/v1/auth/me").set("Cookie", cookie);
+  assert.equal(afterLogout.status, 401);
+  assert.equal(afterLogout.body.error.code, "SESSION_REVOKED");
+});
