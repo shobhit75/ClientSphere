@@ -51,7 +51,6 @@ services:
     build:
       context: ./services/intelligence
       dockerfile: Dockerfile
-    environment:
     ports: ["8000:8000"]
 volumes:
   clientsphere-postgres:
