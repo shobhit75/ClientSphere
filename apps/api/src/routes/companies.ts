@@ -22,8 +22,8 @@ companiesRouter.get("/", async (request, response, next) => {
     const values: unknown[] = [request.auth!.organizationId];
     let filter = "";
     if (search) {
-      values.push("%" + search.replaceAll("%", "\\%").replaceAll("_", "\\_") + "%");
-      filter = " AND (c.name ILIKE $2 ESCAPE '\\\\' OR COALESCE(c.industry, '') ILIKE $2 ESCAPE '\\\\')";
+      values.push("%" + search + "%");
+      filter = " AND (c.name ILIKE $2 OR COALESCE(c.industry, '') ILIKE $2 ESCAPE '\\\\')";
     }
     const count = await pool.query("SELECT count(*)::int AS total FROM companies c WHERE c.organization_id = $1" + filter, values);
     values.push(pageSize, (page - 1) * pageSize);
