@@ -89,3 +89,37 @@ test("company and contact profile APIs do not disclose another organization's re
   assert.equal(companyRead.status, 404);
   assert.equal(contactRead.status, 404);
 });
+
+test("contact creation links several companies atomically and rejects cross-tenant company IDs", async () => {
+  const validCompanyOne = await pool.query(
+    "INSERT INTO companies(organization_id, name) VALUES ($1, $2) RETURNING id",
+    [orgA, "Atomic Co One " + suffix]
+  );
+  const validCompanyTwo = await pool.query(
+    "INSERT INTO companies(organization_id, name) VALUES ($1, $2) RETURNING id",
+    [orgA, "Atomic Co Two " + suffix]
+  );
+  const foreignCompany = await pool.query(
+    "INSERT INTO companies(organization_id, name) VALUES ($1, $2) RETURNING id",
+    [orgB, "Foreign Co " + suffix]
+  );
+
+  const successEmail = "atomic-" + suffix + "@example.test";
+  const created = await request(app).post("/api/v1/contacts").set("Cookie", cookie).send({
+    firstName: "Atomic", lastName: "Contact", email: successEmail,
+    companyIds: [validCompanyOne.rows[0].id, validCompanyTwo.rows[0].id]
+  });
+  assert.equal(created.status, 201);
+  const detail = await request(app).get("/api/v1/contacts/" + created.body.data.id).set("Cookie", cookie);
+  assert.equal(detail.body.data.companies.length, 2);
+  assert.equal(detail.body.data.companies.filter((item: { isPrimary: boolean }) => item.isPrimary).length, 1);
+
+  const rejectedEmail = "rejected-" + suffix + "@example.test";
+  const rejected = await request(app).post("/api/v1/contacts").set("Cookie", cookie).send({
+    firstName: "Should", lastName: "Rollback", email: rejectedEmail,
+    companyIds: [validCompanyOne.rows[0].id, foreignCompany.rows[0].id]
+  });
+  assert.equal(rejected.status, 404);
+  const persisted = await pool.query("SELECT id FROM contacts WHERE organization_id = $1 AND email = $2", [orgA, rejectedEmail]);
+  assert.equal(persisted.rowCount, 0);
+});
