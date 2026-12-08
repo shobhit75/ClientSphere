@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { env } from "../config/env";
 import { pool } from "../db/pool";
-import { requireAuth } from "../middleware/auth";
+import { readSessionToken, requireAuth } from "../middleware/auth";
 
 export const authRouter = Router();
 const loginSchema = z.object({
@@ -45,8 +46,15 @@ authRouter.post("/login", async (request, response, next) => {
       response.status(403).json({ error: { code: "NO_ORGANIZATION_ACCESS", message: "This account has no active access to the selected organization." } });
       return;
     }
+
+    const sessionId = randomUUID();
+    const expiresAt = new Date(Date.now() + cookieOptions.maxAge);
+    await pool.query(
+      "INSERT INTO user_sessions(id, user_id, organization_id, expires_at) VALUES ($1, $2, $3, $4)",
+      [sessionId, account.rows[0].id, selected.organization_id, expiresAt]
+    );
     const token = jwt.sign(
-      { orgId: selected.organization_id, role: selected.role },
+      { orgId: selected.organization_id, role: selected.role, sid: sessionId },
       env.JWT_SECRET,
       { subject: account.rows[0].id, expiresIn: "8h", issuer: "clientsphere-api", audience: "clientsphere-web" }
     );
@@ -59,9 +67,25 @@ authRouter.post("/login", async (request, response, next) => {
   } catch (error) { next(error); }
 });
 
-authRouter.post("/logout", (_request, response) => {
-  response.clearCookie("clientsphere_session", { ...cookieOptions, maxAge: undefined });
-  response.status(204).end();
+authRouter.post("/logout", async (request, response, next) => {
+  try {
+    const token = readSessionToken(request);
+    if (token) {
+      try {
+        const claims = jwt.verify(token, env.JWT_SECRET, {
+          issuer: "clientsphere-api",
+          audience: "clientsphere-web",
+        }) as jwt.JwtPayload;
+        if (typeof claims.sid === "string") {
+          await pool.query("UPDATE user_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL", [claims.sid]);
+        }
+      } catch {
+        // Logout still clears an expired or malformed browser cookie.
+      }
+    }
+    response.clearCookie("clientsphere_session", { ...cookieOptions, maxAge: undefined });
+    response.status(204).end();
+  } catch (error) { next(error); }
 });
 
 authRouter.get("/me", requireAuth, async (request, response, next) => {
