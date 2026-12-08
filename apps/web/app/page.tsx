@@ -135,20 +135,14 @@ export default function HomePage() {
   async function addContact(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     try {
-      const created = await api<{ data: Contact }>("/contacts", {
+      await api("/contacts", {
         method: "POST",
         body: JSON.stringify({
           firstName: contactFirstName, lastName: contactLastName,
           email: contactEmail || undefined, phone: contactPhone || undefined,
-          jobTitle: contactJobTitle || undefined,
+          jobTitle: contactJobTitle || undefined, companyIds: contactCompanyIds,
         }),
       });
-      for (let index = 0; index < contactCompanyIds.length; index += 1) {
-        await api("/contacts/" + created.data.id + "/companies", {
-          method: "POST",
-          body: JSON.stringify({ companyId: contactCompanyIds[index], isPrimary: index === 0 }),
-        });
-      }
       setContactFirstName(""); setContactLastName(""); setContactEmail("");
       setContactPhone(""); setContactJobTitle(""); setContactCompanyIds([]);
       await loadDirectory();
