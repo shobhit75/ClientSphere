@@ -1,0 +1,60 @@
+name: ClientSphere CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clientsphere
+          POSTGRES_PASSWORD: clientsphere_test
+          POSTGRES_DB: clientsphere_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clientsphere -d clientsphere_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://clientsphere:clientsphere_test@localhost:5432/clientsphere_test
+      JWT_SECRET: test-only-secret-with-at-least-thirty-two-characters
+      WEB_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - run: npm run db:migrate
+      - run: npm test -w @clientsphere/api
+      - run: npm run build -w @clientsphere/api
+      - run: npm run typecheck -w @clientsphere/web
+      - run: npm run build -w @clientsphere/web
+
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/intelligence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/intelligence/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: pytest -q
