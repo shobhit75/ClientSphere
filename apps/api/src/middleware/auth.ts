@@ -4,7 +4,7 @@ import { env } from "../config/env";
 import { pool } from "../db/pool";
 
 export type AuthRole = "crm_admin" | "sales_manager" | "sales_rep" | "marketing" | "support";
-export interface AuthContext { userId: string; organizationId: string; role: AuthRole; }
+export interface AuthContext { userId: string; organizationId: string; sessionId: string; role: AuthRole; }
 
 function readCookie(request: Request, name: string): string | undefined {
   const header = request.headers.cookie;
@@ -13,33 +13,58 @@ function readCookie(request: Request, name: string): string | undefined {
   return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined;
 }
 
+export function readSessionToken(request: Request): string | undefined {
+  const bearer = request.headers.authorization?.startsWith("Bearer ")
+    ? request.headers.authorization.slice(7)
+    : undefined;
+  return bearer || readCookie(request, "clientsphere_session");
+}
+
 export async function requireAuth(request: Request, response: Response, next: NextFunction): Promise<void> {
-  const bearer = request.headers.authorization?.startsWith("Bearer ") ? request.headers.authorization.slice(7) : undefined;
-  const token = bearer || readCookie(request, "clientsphere_session");
+  const token = readSessionToken(request);
   if (!token) {
     response.status(401).json({ error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } });
     return;
   }
+
+  let claims: jwt.JwtPayload;
   try {
-    const claims = jwt.verify(token, env.JWT_SECRET, { issuer: "clientsphere-api", audience: "clientsphere-web" }) as jwt.JwtPayload;
-    const userId = claims.sub;
-    const organizationId = claims.orgId;
-    if (typeof userId !== "string" || typeof organizationId !== "string") {
-      response.status(401).json({ error: { code: "INVALID_SESSION", message: "Your session is invalid. Sign in again." } });
-      return;
-    }
-    const membership = await pool.query(
-      "SELECT m.role FROM organization_memberships m JOIN users u ON u.id = m.user_id WHERE m.organization_id = $1 AND m.user_id = $2 AND m.is_active = TRUE AND u.is_active = TRUE",
-      [organizationId, userId]
-    );
-    if (!membership.rowCount) {
-      response.status(403).json({ error: { code: "MEMBERSHIP_REVOKED", message: "Your organization access is no longer active." } });
-      return;
-    }
-    request.auth = { userId, organizationId, role: membership.rows[0].role as AuthRole };
-    next();
+    claims = jwt.verify(token, env.JWT_SECRET, {
+      issuer: "clientsphere-api",
+      audience: "clientsphere-web",
+    }) as jwt.JwtPayload;
   } catch {
     response.status(401).json({ error: { code: "INVALID_SESSION", message: "Your session is invalid or has expired." } });
+    return;
+  }
+
+  const userId = claims.sub;
+  const organizationId = claims.orgId;
+  const sessionId = claims.sid;
+  if (typeof userId !== "string" || typeof organizationId !== "string" || typeof sessionId !== "string") {
+    response.status(401).json({ error: { code: "INVALID_SESSION", message: "Your session is invalid. Sign in again." } });
+    return;
+  }
+
+  try {
+    // Session revocation, expiry, membership and active-user state are checked on each protected request.
+    const membership = await pool.query(
+      "SELECT m.role FROM user_sessions s JOIN organization_memberships m ON m.organization_id = s.organization_id AND m.user_id = s.user_id JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.user_id = $2 AND s.organization_id = $3 AND s.revoked_at IS NULL AND s.expires_at > now() AND m.is_active = TRUE AND u.is_active = TRUE",
+      [sessionId, userId, organizationId]
+    );
+    if (!membership.rowCount) {
+      response.status(401).json({ error: { code: "SESSION_REVOKED", message: "Your session is no longer active. Sign in again." } });
+      return;
+    }
+    request.auth = {
+      userId,
+      organizationId,
+      sessionId,
+      role: membership.rows[0].role as AuthRole,
+    };
+    next();
+  } catch (error) {
+    next(error);
   }
 }
 
