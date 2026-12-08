@@ -6,14 +6,17 @@ import { canEditLead, requireAuth, requireRoles } from "../middleware/auth";
 export const contactsRouter = Router();
 contactsRouter.use(requireAuth);
 
-const contactInput = z.object({
+const contactFields = z.object({
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().min(1).max(100),
   email: z.string().trim().email().max(255).optional().nullable(),
   phone: z.string().trim().max(40).optional().nullable(),
   jobTitle: z.string().trim().max(120).optional().nullable(),
 });
-const contactPatch = contactInput.partial();
+const contactInput = contactFields.extend({
+  companyIds: z.array(z.string().uuid()).max(50).optional().default([]),
+});
+const contactPatch = contactFields.partial();
 const relationshipInput = z.object({
   companyId: z.string().uuid(),
   relationshipTitle: z.string().trim().max(120).optional().nullable(),
@@ -76,26 +79,48 @@ contactsRouter.get("/:contactId", async (request, response, next) => {
 contactsRouter.post("/", requireRoles("crm_admin", "sales_manager", "sales_rep", "marketing", "support"), async (request, response, next) => {
   const parsed = contactInput.safeParse(request.body);
   if (!parsed.success) {
-    response.status(400).json({ error: { code: "VALIDATION_ERROR", message: "Check the contact fields and try again.", details: parsed.error.flatten().fieldErrors } });
+    response.status(400).json({ error: { code: "VALIDATION_ERROR", message: "Check the contact fields and company IDs.", details: parsed.error.flatten().fieldErrors } });
     return;
   }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const value = parsed.data;
+    const companyIds = [...new Set(value.companyIds)];
+    if (companyIds.length) {
+      const allowedCompanies = await client.query(
+        "SELECT id FROM companies WHERE organization_id = $1 AND id = ANY($2::uuid[])",
+        [request.auth!.organizationId, companyIds]
+      );
+      if (allowedCompanies.rowCount !== companyIds.length) {
+        await client.query("ROLLBACK");
+        response.status(404).json({ error: { code: "COMPANY_NOT_FOUND", message: "One or more selected companies were not found in this organization." } });
+        return;
+      }
+    }
+
     const result = await client.query(
       "INSERT INTO contacts(organization_id, first_name, last_name, email, phone, job_title, owner_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, first_name, last_name, email, phone, job_title, owner_user_id, created_at",
       [request.auth!.organizationId, value.firstName, value.lastName, value.email ?? null, value.phone ?? null, value.jobTitle ?? null, request.auth!.userId]
     );
     const row = result.rows[0];
+
+    for (let index = 0; index < companyIds.length; index += 1) {
+      await client.query(
+        "INSERT INTO contact_companies(organization_id, contact_id, company_id, is_primary) VALUES ($1,$2,$3,$4)",
+        [request.auth!.organizationId, row.id, companyIds[index], index === 0]
+      );
+    }
+
     await client.query(
       "INSERT INTO audit_events(organization_id, actor_user_id, entity_type, entity_id, action, metadata) VALUES ($1,$2,'contact',$3,'contact.created',$4::jsonb)",
-      [request.auth!.organizationId, request.auth!.userId, row.id, JSON.stringify({ firstName: row.first_name, lastName: row.last_name })]
+      [request.auth!.organizationId, request.auth!.userId, row.id, JSON.stringify({ firstName: row.first_name, lastName: row.last_name, companyIds })]
     );
     await client.query("COMMIT");
     response.status(201).json({ data: {
       id: row.id, firstName: row.first_name, lastName: row.last_name, email: row.email,
-      phone: row.phone, jobTitle: row.job_title, ownerUserId: row.owner_user_id, createdAt: row.created_at,
+      phone: row.phone, jobTitle: row.job_title, ownerUserId: row.owner_user_id,
+      companyIds, createdAt: row.created_at,
     } });
   } catch (error) {
     await client.query("ROLLBACK");
