@@ -35,7 +35,7 @@ contactsRouter.get("/", async (request, response, next) => {
     let filter = "";
     if (search) {
       values.push("%" + search.replaceAll("%", "\\%").replaceAll("_", "\\_") + "%");
-      filter = " AND (p.first_name ILIKE $2 ESCAPE '\\\\' OR p.last_name ILIKE $2 ESCAPE '\\\\' OR COALESCE(p.email, '') ILIKE $2 ESCAPE '\\\\')";
+      filter = " AND (p.first_name ILIKE $2 OR p.last_name ILIKE $2 OR COALESCE(p.email, '') ILIKE $2)";
     }
     const count = await pool.query("SELECT count(*)::int AS total FROM contacts p WHERE p.organization_id = $1" + filter, values);
     values.push(pageSize, (page - 1) * pageSize);
