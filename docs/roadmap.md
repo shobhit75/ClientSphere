@@ -1,37 +1,50 @@
 # Delivery roadmap
 
-## Current milestone: foundation and CRM lead vertical slice
+## Current milestone: CRM foundation, identity, leads and relationship directory
 
-Implemented in the initial repository baseline:
-- Workspace layout for Next.js, Express and FastAPI.
-- PostgreSQL schema for organizations, memberships, leads, contacts, companies, contact-company relationships, pipelines, opportunities, opportunity team members, activities and audit events.
-- Initial server-side authentication path with HttpOnly session cookie and database membership revalidation.
-- Organization-scoped lead CRUD endpoints, duplicate-email constraint and transactional audit events.
-- CRM workspace UI with sign-in, lead list, create lead and status update.
-- Deterministic FastAPI sales-summary endpoint protected by a service token.
-- Docker Compose and CI definitions.
+Implemented and pushed to main:
+- Next.js App Router / TypeScript / Tailwind web workspace and Express REST API.
+- PostgreSQL migrations for organizations, memberships, leads, contacts, companies, contact-company relationships, pipelines, pipeline stages, opportunities, opportunity team members, activities, revocable sessions and audit events.
+- Administrator-provisioned login; no public self-registration or shared demo credentials.
+- Signed HttpOnly session cookie, persisted session IDs, database revocation on logout, expiry checks, and active user/membership revalidation on every protected request.
+- Lead list/detail/create/update/delete endpoints with organization scope, status filtering, pagination, duplicate-email handling, owner-aware edit checks and transactional audit events.
+- Company list/detail/create/update/delete endpoints.
+- Contact list/detail/create/update/delete endpoints and company relationship create/remove endpoints.
+- Atomic contact creation with up to 50 company IDs; verifies every company belongs to the active organization, creates links in the same transaction, and sets the first selected company as primary.
+- Web lead, contact and company directories. Contact form supports selecting multiple companies; contact list displays linked company chips and primary status; company list shows linked contact counts.
+- Separate FastAPI sales summary service with Pydantic validation, internal service token and deterministic calculations.
+- Docker Compose for PostgreSQL, Redis, API, web and intelligence; .dockerignore, local-only port binding and environment-based secrets.
+- CI for Compose config, Postgres migration, API integration tests, API TypeScript build, web typecheck/build and Python tests.
 
-Verification status:
-- Source has been committed to GitHub.
-- CI is pending until GitHub Actions executes the workflow.
-- Browser flow, Compose startup, migration replay, cross-tenant tests, refresh token rotation and production deployment are not yet verified.
+Verification evidence:
+- Latest current-main workflow run: GitHub Actions run 48138219669 completed successfully.
+- It passed Compose config validation, migration, API integration tests (including revocable sessions, contact-company M:N, cross-tenant reads and atomic rollback), API build, web typecheck, Next.js production build and FastAPI tests.
+- This verifies the checks listed above. It does not prove full Compose runtime, real external integrations, load/security certification or production deployment.
 
-## Next milestones
+## Next concrete milestone: pipeline and opportunity workflow
 
-1. Complete Assessment 01 UI: contact/company profiles, relationship graph, opportunity detail, pipeline Kanban, activity timeline, import wizard and dashboard charts. Add browser E2E tests.
-2. Expand Assessment 02 APIs for contacts, companies, opportunities, activities, pipelines, imports and automation rules.
-3. Complete Assessment 03 relational integrity, deduplication, concurrent edits and audit coverage.
-4. Complete Assessment 04 organization/team roles, sharing, field restrictions and access audit, including refresh/revocation.
-5. Build Python lead import normalization, candidate matching and explainable scoring.
-6. Expand FastAPI conversion, velocity and forecast analytics with reproducible benchmark data.
-7. Add workflow automation with delayed jobs, idempotency, bounded retries and loop detection.
-8. Add sandbox email/calendar, telephony webhook and lead-capture integrations.
-9. Complete secure Docker runtime and operational profiles.
-10. Add branch/PR rules, CODEOWNERS and migration review workflow.
-11. Add CI quality gates, dependency/security scans, staging and rollback.
-12. Expand unit/API/E2E/security/concurrency/failure tests.
-13. Publish versioned OpenAPI and Postman collection.
-14. Deploy with TLS, private database, backups and monitoring.
-15. Run incident drills and publish RCAs plus regression tests.
+1. Add organization-scoped pipeline and stage APIs, with database enforcement that an opportunity's stage belongs to the selected pipeline.
+2. Add opportunity create/list/detail/update APIs and opportunity team member management.
+3. Build a pipeline Kanban view that changes stages through server-validated transitions.
+4. Add activity timeline and task/call/email/meeting records for leads, contacts and opportunities.
+5. Add tests for tenant isolation, stage transition validity, opportunity team permissions and concurrent edits.
 
-AI/agentic extensions are tracked alongside the related milestones: provider abstraction, grounded retrieval, tenant-aware ingestion, evaluation datasets, authorized tool calling, human approvals, prompt versioning and AI incident response. They must remain optional so CRM workflows continue when model services are unavailable.
+## Remaining assessment milestones
+
+- Complete Assessment 01 with opportunity detail, timeline, import wizard and sales dashboards.
+- Complete Assessment 02 with pipelines, opportunities, activities, imports and automation APIs.
+- Complete Assessment 03 with custom fields, stronger deduplication, concurrent edits and full audit coverage.
+- Complete Assessment 04 with team sharing, field restrictions and audit access controls.
+- Build Python CSV lead processing, normalization, candidate detection and explainable scoring.
+- Expand FastAPI conversion, velocity, forecast and lead-priority analytics from authorized CRM data.
+- Add workflow automation with delayed jobs, idempotency, bounded retries, execution history and loop detection.
+- Add sandbox email/calendar, telephony webhook and external lead capture.
+- Complete Docker runtime validation, non-root configuration, worker lifecycle and resource/network controls.
+- Add branch protection, CODEOWNERS and reviewed migration workflow.
+- Add security scanning, deployment pipeline, staging, image publishing and rollback.
+- Expand unit/API/E2E/security/concurrency/failure tests and coverage report.
+- Publish versioned OpenAPI and Postman collection.
+- Deploy with TLS, private database, backups, monitoring and restore verification.
+- Run incident drills and publish RCAs plus regression tests.
+
+AI/agentic extensions remain required across relevant assessments: provider abstraction, grounded retrieval, tenant-aware ingestion, evaluation datasets, authorized tool calling, human approvals, prompt versioning and AI incident response. They must remain optional so CRM workflows continue when model services are unavailable.
