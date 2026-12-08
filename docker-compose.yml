@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: clientsphere
+      POSTGRES_PASSWORD: clientsphere_local_only
+      POSTGRES_DB: clientsphere
+    ports: ["5432:5432"]
+    volumes: [clientsphere-postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clientsphere -d clientsphere"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    volumes: [clientsphere-redis:/data]
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      WEB_ORIGIN: http://localhost:3000
+      DATABASE_URL: postgresql://clientsphere:clientsphere_local_only@postgres:5432/clientsphere
+      JWT_SECRET: local-compose-secret-change-before-production-0123456789
+    command: ["sh", "-c", "npm run db:migrate -w @clientsphere/api && npm run dev -w @clientsphere/api"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["4000:4000"]
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+    depends_on: [api]
+    ports: ["3000:3000"]
+  intelligence:
+    build:
+      context: ./services/intelligence
+      dockerfile: Dockerfile
+    environment:
+      INTELLIGENCE_SERVICE_TOKEN: local-intelligence-token-change-before-deploy
+    ports: ["8000:8000"]
+volumes:
+  clientsphere-postgres:
+  clientsphere-redis:
