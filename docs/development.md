@@ -11,7 +11,7 @@
 
 Copy .env.example to .env. Set a unique JWT_SECRET with at least 32 characters and a strong administrator password of at least 14 characters. Never commit .env.
 
-The default PostgreSQL password and intelligence token are local-development conveniences. Replace both before exposing any service beyond localhost.
+The example secrets are local-development placeholders. Replace the PostgreSQL password, JWT secret, administrator password and intelligence service token before use. Use a URL-safe PostgreSQL password because the local DATABASE_URL embeds it. Compose binds the published ports to 127.0.0.1; use a reverse proxy and private service networking for hosted environments.
 
 ## Start infrastructure and migrate
 
