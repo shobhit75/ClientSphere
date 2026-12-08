@@ -23,10 +23,11 @@ Requirements: Docker Desktop with Compose, Node.js 22+, and Python 3.12+ (for ru
 2. Start infrastructure: `docker compose up -d postgres redis`.
 3. Install JavaScript workspaces: `npm install`.
 4. Apply the database schema: `npm run db:migrate`.
-5. Start all JavaScript apps: `npm run dev`.
-6. Start FastAPI separately: `cd services/intelligence && python -m venv .venv && .venv/Scripts/activate` (Windows) or `source .venv/bin/activate` (macOS/Linux), then `pip install -r requirements.txt && uvicorn app.main:app --reload --port 8000`.
+5. Provision the first administrator from the bootstrap variables in `.env`: `npm run db:seed`.
+6. Start all JavaScript apps: `npm run dev`.
+7. Start FastAPI separately: `cd services/intelligence && python -m venv .venv && .venv/Scripts/activate` (Windows) or `source .venv/bin/activate` (macOS/Linux), then `pip install -r requirements.txt && uvicorn app.main:app --reload --port 8000`.
 
-The exact commands and environment contracts are documented in [docs/development.md](docs/development.md). A Compose profile will also provide the all-container path.
+The exact commands and environment contracts are documented in [docs/development.md](docs/development.md). For the complete container path, use `docker compose up --build`.
 
 ## Security model
 
@@ -38,7 +39,7 @@ The exact commands and environment contracts are documented in [docs/development
 
 ## Project status
 
-The repository started empty. The implementation is being delivered in assessment-sized increments. Check [docs/roadmap.md](docs/roadmap.md) for completed, in-progress and not-yet-verified work. A green CI run proves only the checks it actually executes; it does not prove third-party integrations or a production deployment.
+The first foundation milestone is committed: organization-aware sign-in, lead management, a relational schema, a FastAPI analytics endpoint, Compose services and CI checks. Several assessment modules remain in progress or pending; see the roadmap and matrix. Check [docs/roadmap.md](docs/roadmap.md) for completed, in-progress and not-yet-verified work. A green CI run proves only the checks it actually executes; it does not prove third-party integrations or a production deployment.
 
 ## Assessment
 
