@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: clientsphere
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clientsphere_local_only}
       POSTGRES_DB: clientsphere
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [clientsphere-postgres:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U clientsphere -d clientsphere"]
@@ -14,7 +14,7 @@ services:
       retries: 20
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     volumes: [clientsphere-redis:/data]
     command: ["redis-server", "--appendonly", "yes"]
     healthcheck:
@@ -37,21 +37,24 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-    ports: ["4000:4000"]
+    ports: ["127.0.0.1:4000:4000"]
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:4000
     depends_on: [api]
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
   intelligence:
-    env_file: .env
     build:
       context: ./services/intelligence
       dockerfile: Dockerfile
-    ports: ["8000:8000"]
+    environment:
+      INTELLIGENCE_SERVICE_TOKEN: ${INTELLIGENCE_SERVICE_TOKEN}
+    ports: ["127.0.0.1:8000:8000"]
 volumes:
   clientsphere-postgres:
   clientsphere-redis:
