@@ -52,7 +52,7 @@ uvicorn app.main:app --reload --port 8000
 docker compose up --build
 ~~~
 
-The API container applies migrations before starting. The web and API are exposed on localhost ports 3000 and 4000; FastAPI on 8000.
+The API container applies migrations, provisions the first administrator using the bootstrap values in .env, and then starts. Subsequent starts reuse the same organization and account. The web and API are exposed on localhost ports 3000 and 4000; FastAPI on 8000.
 
 ## Tests and builds
 
