@@ -1,0 +1,39 @@
+import express, { type ErrorRequestHandler } from "express";
+import cors from "cors";
+import helmet from "helmet";
+import pinoHttp from "pino-http";
+import { ZodError } from "zod";
+import { env } from "./config/env";
+import { pool } from "./db/pool";
+import { authRouter } from "./routes/auth";
+import { leadsRouter } from "./routes/leads";
+
+export const app = express();
+app.disable("x-powered-by");
+app.use(helmet());
+app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(pinoHttp({ redact: ["req.headers.authorization", "req.headers.cookie"] }));
+
+app.get("/health/live", (_request, response) => response.json({ status: "ok" }));
+app.get("/health/ready", async (_request, response) => {
+  try {
+    await pool.query("SELECT 1");
+    response.json({ status: "ready", dependencies: { postgres: "connected" } });
+  } catch {
+    response.status(503).json({ status: "not_ready", dependencies: { postgres: "unavailable" } });
+  }
+});
+app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/leads", leadsRouter);
+app.use((_request, response) => response.status(404).json({ error: { code: "NOT_FOUND", message: "The requested resource was not found." } }));
+
+const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
+  if (error instanceof ZodError) {
+    response.status(400).json({ error: { code: "VALIDATION_ERROR", message: "The request did not pass validation." } });
+    return;
+  }
+  console.error("Unhandled API error", error);
+  response.status(500).json({ error: { code: "INTERNAL_ERROR", message: "An unexpected server error occurred." } });
+};
+app.use(errorHandler);
