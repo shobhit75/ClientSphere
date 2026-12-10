@@ -63,8 +63,8 @@ reportsRouter.get("/sales", reportRoles, async (request, response, next) => {
           SELECT currency,
                  COUNT(*) FILTER (WHERE NOT is_closed_won AND NOT is_closed_lost)::int AS open_count,
                  COALESCE(SUM(amount) FILTER (WHERE NOT is_closed_won AND NOT is_closed_lost), 0)::text AS open_amount,
-                 COALESCE(SUM(amount * probability / 100.0)
-                   FILTER (WHERE NOT is_closed_won AND NOT is_closed_lost), 0)::text AS weighted_amount,
+                 ROUND(COALESCE(SUM(amount * probability / 100.0)
+                   FILTER (WHERE NOT is_closed_won AND NOT is_closed_lost), 0), 2)::text AS weighted_amount,
                  COUNT(*) FILTER (WHERE is_closed_won)::int AS won_count,
                  COUNT(*) FILTER (WHERE is_closed_lost)::int AS lost_count
           FROM scoped_opportunities
