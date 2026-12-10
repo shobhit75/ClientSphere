@@ -35,9 +35,9 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: explainable lead intelligence
+## Next concrete milestone: lead normalization and duplicate candidates
 
-1. Extend the Python lead-processing service with explainable normalization/scoring that complements (rather than replaces) deterministic CSV validation.
+1. Add deterministic normalization for email, company and source values, and duplicate-candidate explanations without silently merging records.
 2. Add import-history and retention controls after operational usage requirements are defined.
 3. Add accessibility coverage and deeper workflow security scenarios for the CRM browser suite.
 4. Continue security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
@@ -129,3 +129,12 @@ Frontend branch verification:
 - Added current pipeline stage distribution, all-time current closed-deal win rate, selected-window lead-status cohorts and task-completion cohorts. The response and UI state each metric's measurement basis rather than presenting current-state data as historical transitions.
 - Added a Sales reports page and workspace navigation. Added API integration and production-browser tests for role scope, mixed currency and report navigation.
 - Verification on exact PR head `566e1c00346e6494acc949b5d290184f83de7e8d`: [GitHub Actions run 48600952967](https://github.com/shobhit75/ClientSphere/actions/runs/48600952967) reports 37/37 API tests, 8/8 Playwright Chromium tests, 3/3 Python tests, migration, API build, web typecheck/production build and npm audit (0 vulnerabilities) all successful at the individual-step level. The GitHub aggregate run/check status still reported `in_progress` on the last API read despite every job step showing completed/success; no deployment is implied.
+
+
+## Explainable lead scoring delivery (PR #11 candidate)
+- Added FastAPI `POST /v1/leads/score` with strict Pydantic inputs, a maximum batch size of 100 and duplicate-ID rejection. Tenant IDs, names and raw emails are not accepted by the scoring schema.
+- Added deterministic `rules-v1` scoring with seven visible factors (source, email availability, company, job title, status, recent activity and lead age). Each factor returns points, maximum points and a reason; contributions sum to a 0–100 score.
+- Converted and unqualified records receive the `not_actionable` band regardless of their numeric score. The response explicitly says the rule score is not a trained/calibrated prediction and must not automate decisions about people.
+- Added authenticated Express `POST /api/v1/leads/:leadId/score`. It selects the lead and 30-day activity count from the active organization, sends only non-identifying features to FastAPI, verifies the service response and unchanged lead timestamp, saves `leads.score`, and writes a `lead.scored` audit event.
+- Added the lead-profile explanation panel and the Docker Compose service URL/health dependency.
+- rification on implementation head `15bfc249b1fb83dfb5e0c7c45b36d08d9b9e004e`: [GitHub Actions run 48607029024](https://github.com/shobhit75/ClientSphere/actions/runs/48607029024) passed with 38/38 API tests, 9/9 Python tests, 8/8 Playwright Chromium tests, database migrations, API build, web typecheck/production build, Docker Compose validation and npm audit (0 vulnerabilities). No production deployment is implied.

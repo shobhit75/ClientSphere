@@ -10,6 +10,23 @@ type Session = {
   organization: { id: string; name: string };
   role: string;
 };
+type ScoreFactor = {
+  key: string;
+  label: string;
+  points: number;
+  maximumPoints: number;
+  reason: string;
+};
+type LeadScoreResult = {
+  leadId: string;
+  score: number;
+  band: "high" | "medium" | "low" | "not_actionable";
+  actionable: boolean;
+  scoringVersion: string;
+  method: "deterministic_rules";
+  limitations: string[];
+  factors: ScoreFactor[];
+};
 type Lead = {
   id: string;
   firstName: string;
@@ -32,6 +49,33 @@ export default function LeadDetailPage() {
   const [lead, setLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [scoreResult, setScoreResult] = useState<LeadScoreResult | null>(null);
+  const [scoring, setScoring] = useState(false);
+  const [scoreError, setScoreError] = useState("");
+
+  const canScore = Boolean(session && lead && (
+    session.role === "crm_admin" ||
+    session.role === "sales_manager" ||
+    (session.role === "sales_rep" && session.user.id === lead.ownerUserId)
+  ));
+
+  async function calculateLeadScore() {
+    if (!lead) return;
+    setScoring(true);
+    setScoreError("");
+    try {
+      const result = await api<{ data: LeadScoreResult }>("/leads/" + lead.id + "/score", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setScoreResult(result.data);
+      setLead((current) => current ? { ...current, score: result.data.score } : current);
+    } catch (value) {
+      setScoreError(value instanceof Error ? value.message : "The lead score could not be calculated.");
+    } finally {
+      setScoring(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -83,6 +127,50 @@ export default function LeadDetailPage() {
             <div><dt className="text-xs text-slate-400">Source</dt><dd className="mt-1 text-sm capitalize text-slate-700">{lead.source}</dd></div>
             <div><dt className="text-xs text-slate-400">Lead score</dt><dd className="mt-1 text-sm text-slate-700">{lead.score}</dd></div>
           </dl>
+        </section>
+
+        <section aria-label="Explainable lead score" className="rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[.16em] text-indigo-600">Lead intelligence</p>
+              <h2 className="mt-1 text-lg font-semibold text-slate-900">Lead score: {lead.score}/100</h2>
+              <p className="mt-1 text-sm text-slate-500">A transparent rules-based prioritization aid, not a trained prediction.</p>
+            </div>
+            {canScore && (
+              <button
+                type="button"
+                onClick={() => void calculateLeadScore()}
+                disabled={scoring}
+                className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {scoring ? "Calculating…" : "Calculate lead score"}
+              </button>
+            )}
+          </div>
+          {scoreError && <p role="alert" className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{scoreError}</p>}
+          {scoreResult && (
+            <div className="mt-5 space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold capitalize text-slate-700">{scoreResult.band.replaceAll("_", " ")}</span>
+                <span className="text-sm text-slate-600">{scoreResult.actionable ? "Actionable for human follow-up" : "Not actionable — lead is converted or unqualified"}</span>
+                <span className="text-xs text-slate-400">{scoreResult.scoringVersion}</span>
+              </div>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                {scoreResult.factors.map((factor) => (
+                  <div key={factor.key} className="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_90px]">
+                    <div>
+                      <p className="text-sm font-medium text-slate-800">{factor.label}</p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">{factor.reason}</p>
+                    </div>
+                    <p className="text-sm font-semibold tabular-nums text-slate-700 sm:text-right">{factor.points}/{factor.maximumPoints}</p>
+                  </div>
+                ))}
+              </div>
+              <ul className="list-disc space-y-1 pl-5 text-xs leading-5 text-slate-400">
+                {scoreResult.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}
+              </ul>
+            </div>
+          )}
         </section>
 
         <EntityActivityTimeline

@@ -33,10 +33,12 @@ services:
       WEB_ORIGIN: http://localhost:3000
       DATABASE_URL: postgresql://clientsphere:${POSTGRES_PASSWORD:-clientsphere_local_only}@postgres:5432/clientsphere
       REDIS_URL: redis://redis:6379
+      INTELLIGENCE_SERVICE_URL: http://intelligence:8000
     command: ["sh", "-c", "npm run db:migrate -w @clientsphere/api && npm run db:seed -w @clientsphere/api && npm run dev -w @clientsphere/api"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      intelligence: { condition: service_healthy }
     ports: ["127.0.0.1:4000:4000"]
   web:
     build:
@@ -55,6 +57,11 @@ services:
     environment:
       INTELLIGENCE_SERVICE_TOKEN: ${INTELLIGENCE_SERVICE_TOKEN}
     ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 volumes:
   clientsphere-postgres:
   clientsphere-redis:
