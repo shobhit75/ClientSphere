@@ -274,7 +274,9 @@ test.describe("ClientSphere opportunity browser workflows", () => {
     await page.getByRole("button", { name: "Add to team" }).click();
 
     await expect(page.getByRole("status")).toContainText("was added to the opportunity");
-    await expect(page.getByText(fixture.candidate.fullName)).toBeVisible();
+    const teamPanel = page.locator("aside section").filter({ hasText: "Opportunity team" });
+    await expect(teamPanel.getByText(fixture.candidate.fullName, { exact: true })).toBeVisible();
+    await expect(teamPanel.getByText("editor", { exact: true })).toBeVisible();
 
     const stored = await database.query(
       "SELECT team_role FROM opportunity_team_members " +
