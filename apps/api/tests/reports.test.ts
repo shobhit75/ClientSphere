@@ -140,11 +140,11 @@ before(async () => {
   );
 
   await pool.query(
-    `INSERT INTO activities(organization_id,kind,subject,owner_user_id,created_by_user_id,completed_at,created_at)
-     VALUES ($1,'task','Own completed',$2,$2,now(),now()-interval '1 day'),
-            ($1,'task','Own open',$2,$2,NULL,now()-interval '1 day'),
-            ($1,'task','Teammate completed',$3,$3,now(),now()-interval '1 day')`,
-    [organizationId, accounts.rep.id, accounts.teammate.id],
+    `INSERT INTO activities(organization_id,kind,subject,owner_user_id,created_by_user_id,opportunity_id,completed_at,created_at)
+     VALUES ($1,'task','Own completed',$2,$2,$4,now(),now()-interval '1 day'),
+            ($1,'task','Own open',$2,$2,$4,NULL,now()-interval '1 day'),
+            ($1,'task','Teammate completed',$3,$3,$5,now(),now()-interval '1 day')`,
+    [organizationId, accounts.rep.id, accounts.teammate.id, ownOpen.rows[0].id, sharedOpenOpportunityId],
   );
 
   // Keep fixture IDs explicit so accidental unused records do not hide test failures.
