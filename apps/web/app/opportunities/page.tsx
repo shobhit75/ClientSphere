@@ -147,6 +147,7 @@ export default function OpportunityBoardPage() {
     const isManager = Boolean(session && managerRoles.includes(session.role));
     const target = stages.find((stage) => stage.id === targetStageId);
     if (!target || !canMoveTo(opportunity, target, isManager)) return;
+    if (!isManager && opportunity.owner.id !== session?.user.id) return;
 
     setMovingId(opportunity.id);
     setError("");
@@ -296,7 +297,7 @@ export default function OpportunityBoardPage() {
                           return (
                             <article
                               key={opportunity.id}
-                              draggable={!movingId}
+                              draggable={!movingId && (isManager || opportunity.owner.id === session.user.id)}
                               onDragStart={(event) => {
                                 setDraggedId(opportunity.id);
                                 event.dataTransfer.setData("text/opportunity-id", opportunity.id);
@@ -320,7 +321,7 @@ export default function OpportunityBoardPage() {
                                 <select
                                   aria-label={"Move " + opportunity.name + " to stage"}
                                   value={opportunity.stage.id}
-                                  disabled={Boolean(movingId) || !stage.isActive}
+                                  disabled={Boolean(movingId) || (!isManager && opportunity.owner.id !== session.user.id)}
                                   onChange={(event) => void moveOpportunity(opportunity, event.target.value)}
                                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100"
                                 >
@@ -330,6 +331,7 @@ export default function OpportunityBoardPage() {
                                   ))}
                                 </select>
                               </label>
+                              {!isManager && opportunity.owner.id !== session.user.id && <p className="mt-2 text-[11px] text-slate-400">Open the record to edit if you are a team editor.</p>}
                               {isClosed && <p className="mt-2 text-[11px] text-slate-400">{isManager ? "Reopen through an open stage." : "Closed opportunity. Ask a manager to reopen it."}</p>}
                             </article>
                           );
