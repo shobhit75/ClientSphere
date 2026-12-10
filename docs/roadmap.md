@@ -123,6 +123,7 @@ Frontend branch verification:
 
 ## Sales reporting delivery (PR #10 candidate)
 - Added authenticated `GET /api/v1/reports/sales` with validated 7/30/90/365-day windows and authorization derived from the active session.
+- Migration 0010 adds tenant-scoped reporting indexes for lead and task time-window filters; weighted pipeline amounts are rounded to two decimal places.
 - Managers/admins receive organization aggregates; representatives receive owned/shared opportunities, owned leads and assigned tasks. All queries are organization-scoped.
 - Open pipeline value and probability-weighted value are grouped by currency. No unsupported cross-currency total is calculated.
 - Added current pipeline stage distribution, all-time current closed-deal win rate, selected-window lead-status cohorts and task-completion cohorts. The response and UI state each metric's measurement basis rather than presenting current-state data as historical transitions.
