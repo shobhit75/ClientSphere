@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { pool } from "../db/pool";
-import { requireAuth, requireRoles } from "../middleware/auth";
+import { requireAuth, requireRoles, type AuthContext } from "../middleware/auth";
 import { CsvParseError, parseCsv } from "../services/csv";
 
 export const leadImportsRouter = Router();
@@ -137,20 +137,32 @@ function isUuid(value: string | string[] | undefined): value is string {
   return typeof value === "string" && z.string().uuid().safeParse(value).success;
 }
 
+function isImportManager(auth: AuthContext): boolean {
+  return auth.role === "crm_admin" || auth.role === "sales_manager";
+}
+
+function canManageImport(auth: AuthContext, createdByUserId: string): boolean {
+  return isImportManager(auth) || auth.userId === createdByUserId;
+}
+
 leadImportsRouter.get("/", async (request, response, next) => {
   try {
     const page = Math.max(1, Number.parseInt(String(request.query.page ?? "1"), 10) || 1);
     const pageSize = Math.min(50, Math.max(1, Number.parseInt(String(request.query.pageSize ?? "20"), 10) || 20));
+    const manager = isImportManager(request.auth!);
+    const ownerFilter = manager ? "" : " AND created_by_user_id = $2";
+    const values: unknown[] = manager
+      ? [request.auth!.organizationId]
+      : [request.auth!.organizationId, request.auth!.userId];
     const count = await pool.query(
-      "SELECT count(*)::int AS total FROM lead_import_jobs WHERE organization_id = $1",
-      [request.auth!.organizationId],
+      "SELECT count(*)::int AS total FROM lead_import_jobs WHERE organization_id = $1" + ownerFilter,
+      values,
     );
+    values.push(pageSize, (page - 1) * pageSize);
     const rows = await pool.query(
-      `SELECT * FROM lead_import_jobs
-       WHERE organization_id = $1
-       ORDER BY created_at DESC, id DESC
-       LIMIT $2 OFFSET $3`,
-      [request.auth!.organizationId, pageSize, (page - 1) * pageSize],
+      "SELECT * FROM lead_import_jobs WHERE organization_id = $1" + ownerFilter +
+      " ORDER BY created_at DESC, id DESC LIMIT $" + (values.length - 1) + " OFFSET $" + values.length,
+      values,
     );
     response.json({
       data: rows.rows.map(jobDto),
@@ -217,9 +229,14 @@ leadImportsRouter.post("/preview", async (request, response, next) => {
     );
     if (existing.rowCount) {
       const job = existing.rows[0];
+      const allowed = canManageImport(request.auth!, job.created_by_user_id);
       const sameRequest = job.csv_sha256.trim() === csvSha256 &&
         JSON.stringify(stableMapping(job.mapping as Mapping)) === JSON.stringify(mapping);
       await client.query("ROLLBACK");
+      if (!allowed) {
+        response.status(404).json({ error: { code: "IMPORT_NOT_FOUND", message: "Lead import was not found." } });
+        return;
+      }
       if (!sameRequest) {
         response.status(409).json({
           error: { code: "IMPORT_IDEMPOTENCY_KEY_REUSED", message: "This idempotency key was already used for different CSV content or mapping." },
@@ -323,9 +340,14 @@ leadImportsRouter.post("/preview", async (request, response, next) => {
         [organizationId, value.idempotencyKey],
       );
       const job = concurrent.rows[0];
+      const allowed = job && canManageImport(request.auth!, job.created_by_user_id);
       await client.query("ROLLBACK");
+      if (!allowed) {
+        response.status(404).json({ error: { code: "IMPORT_NOT_FOUND", message: "Lead import was not found." } });
+        return;
+      }
       if (job && job.csv_sha256.trim() === csvSha256 &&
-          JSON.stringify(job.mapping) === JSON.stringify(mapping)) {
+          JSON.stringify(stableMapping(job.mapping as Mapping)) === JSON.stringify(mapping)) {
         response.status(200).json({ data: jobDto(job), reused: true });
       } else {
         response.status(409).json({
@@ -380,7 +402,7 @@ leadImportsRouter.get("/:importId", async (request, response, next) => {
       "SELECT * FROM lead_import_jobs WHERE id = $1 AND organization_id = $2",
       [request.params.importId, organizationId],
     );
-    if (!job.rowCount) {
+    if (!job.rowCount || !canManageImport(request.auth!, job.rows[0].created_by_user_id)) {
       response.status(404).json({ error: { code: "IMPORT_NOT_FOUND", message: "Lead import was not found." } });
       return;
     }
@@ -439,6 +461,11 @@ leadImportsRouter.post("/:importId/commit", async (request, response, next) => {
     }
 
     const job = jobResult.rows[0];
+    if (!canManageImport(request.auth!, job.created_by_user_id)) {
+      await client.query("ROLLBACK");
+      response.status(404).json({ error: { code: "IMPORT_NOT_FOUND", message: "Lead import was not found." } });
+      return;
+    }
     if (job.status === "committed") {
       await client.query("ROLLBACK");
       response.json({ data: job.result, alreadyCommitted: true });

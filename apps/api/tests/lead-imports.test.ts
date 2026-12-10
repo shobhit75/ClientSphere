@@ -14,8 +14,10 @@ let orgA = "";
 let orgB = "";
 let managerId = "";
 let foreignId = "";
+let peerId = "";
 let managerCookie = "";
 let foreignCookie = "";
+let peerCookie = "";
 let existingLeadId = "";
 
 async function loginCookie(email: string, organizationId: string): Promise<string> {
@@ -41,18 +43,24 @@ before(async () => {
     "INSERT INTO users(email,full_name,password_hash) VALUES ($1,'Import Manager',$2) RETURNING id",
     ["import-manager-" + suffix + "@example.test", hash],
   );
+  const peer = await pool.query(
+    "INSERT INTO users(email,full_name,password_hash) VALUES ($1,'Import Peer',$2) RETURNING id",
+    ["import-peer-" + suffix + "@example.test", hash],
+  );
   const foreign = await pool.query(
     "INSERT INTO users(email,full_name,password_hash) VALUES ($1,'Foreign Manager',$2) RETURNING id",
     ["import-foreign-" + suffix + "@example.test", hash],
   );
   managerId = manager.rows[0].id;
+  peerId = peer.rows[0].id;
   foreignId = foreign.rows[0].id;
 
   await pool.query(
-    "INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ($1,$2,'sales_manager'),($3,$4,'sales_manager')",
-    [orgA, managerId, orgB, foreignId],
+    "INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ($1,$2,'sales_manager'),($1,$3,'sales_rep'),($4,$5,'sales_manager')",
+    [orgA, managerId, peerId, orgB, foreignId],
   );
   managerCookie = await loginCookie("import-manager-" + suffix + "@example.test", orgA);
+  peerCookie = await loginCookie("import-peer-" + suffix + "@example.test", orgA);
   foreignCookie = await loginCookie("import-foreign-" + suffix + "@example.test", orgB);
 
   const existing = await pool.query(
@@ -69,6 +77,7 @@ after(async () => {
   if (orgB) await pool.query("DELETE FROM organizations WHERE id = $1", [orgB]);
   if (orgA) await pool.query("DELETE FROM organizations WHERE id = $1", [orgA]);
   if (foreignId) await pool.query("DELETE FROM users WHERE id = $1", [foreignId]);
+  if (peerId) await pool.query("DELETE FROM users WHERE id = $1", [peerId]);
   if (managerId) await pool.query("DELETE FROM users WHERE id = $1", [managerId]);
   await pool.end();
 });
@@ -213,6 +222,19 @@ test("imports enforce authentication, tenant scope, mapping integrity and upload
       idempotencyKey: randomUUID(),
     });
   assert.equal(created.status, 201);
+
+  const peerList = await request(app).get("/api/v1/lead-imports").set("Cookie", peerCookie);
+  assert.equal(peerList.status, 200);
+  assert.equal(peerList.body.data.length, 0);
+  const managerList = await request(app).get("/api/v1/lead-imports").set("Cookie", managerCookie);
+  assert.ok(managerList.body.data.some((job: { id: string }) => job.id === created.body.data.id));
+
+  const peerRead = await request(app).get("/api/v1/lead-imports/" + created.body.data.id)
+    .set("Cookie", peerCookie);
+  assert.equal(peerRead.status, 404);
+  const peerCommit = await request(app).post("/api/v1/lead-imports/" + created.body.data.id + "/commit")
+    .set("Cookie", peerCookie);
+  assert.equal(peerCommit.status, 404);
 
   const foreignRead = await request(app).get("/api/v1/lead-imports/" + created.body.data.id)
     .set("Cookie", foreignCookie);
