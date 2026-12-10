@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api } from "../../../lib/api";
+import { api } from "../../../lib/api";
 
 type ReportRange = "7d" | "30d" | "90d" | "365d";
 type CurrencyTotal = {
