@@ -325,6 +325,15 @@ test("owners manage collaborator/editor teams; editors may edit but cannot manag
     .send({ userId: users.editor.id, role: "editor" });
   assert.equal(addedEditor.status, 201);
 
+  await assert.rejects(
+    pool.query(
+      "INSERT INTO opportunity_team_members(organization_id,opportunity_id,user_id,team_role) VALUES ($1,$2,$3,'manager')",
+      [orgA, id, users.viewer.id],
+    ),
+    (error: { code?: string }) => error.code === "23514",
+  );
+
+
   const unchanged = await request(app).post("/api/v1/opportunities/" + id + "/team")
     .set("Cookie", users.owner.cookie)
     .send({ userId: users.editor.id, role: "editor" });
