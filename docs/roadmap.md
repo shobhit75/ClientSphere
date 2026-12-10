@@ -138,3 +138,14 @@ Frontend branch verification:
 - Added authenticated Express `POST /api/v1/leads/:leadId/score`. It selects the lead and 30-day activity count from the active organization, sends only non-identifying features to FastAPI, verifies the service response and unchanged lead timestamp, saves `leads.score`, and writes a `lead.scored` audit event.
 - Added the lead-profile explanation panel and the Docker Compose service URL/health dependency.
 - rification on implementation head `15bfc249b1fb83dfb5e0c7c45b36d08d9b9e004e`: [GitHub Actions run 48607029024](https://github.com/shobhit75/ClientSphere/actions/runs/48607029024) passed with 38/38 API tests, 9/9 Python tests, 8/8 Playwright Chromium tests, database migrations, API build, web typecheck/production build, Docker Compose validation and npm audit (0 vulnerabilities). No production deployment is implied.
+
+
+## Workflow automation delivery (PR #13 candidate)
+
+The first durable workflow automation slice is implemented on a branch stacked on import-history PR #12:
+- Rule management is restricted to CRM admins and sales managers and is scoped to the active organization.
+- Lead-created and lead-status-changed events are persisted transactionally, including leads committed through CSV imports.
+- Conditions are validated against a closed field/operator schema and actions against an allowlist (create_task, set_lead_status).
+- Delayed executions are stored in PostgreSQL; the API process polls due work, uses FOR UPDATE SKIP LOCKED, recovers stale leases and retries transient failures up to five times with capped exponential backoff.
+- Execution history and audit events expose outcomes. Automation ancestry and a five-level depth ceiling prevent recursive status-update loops.
+- Exact test and CI status will be recorded in PR #13 after the branch workflow completes. No deployment or third-party messaging integration is claimed.

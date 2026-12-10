@@ -136,3 +136,18 @@ The `rules-v1` score is a deterministic 0–100 prioritization heuristic. It use
 This is not a trained or calibrated predictive model. Do not use it as an automatic decision about a person. It has not been validated against historic outcomes or fairness criteria.
 
 Python tests cover scoring determinism, rule explanations, banding, validation and internal-token access. API tests use a local scoring-service stub to verify tenant scope, owner permissions, non-PII feature payload, database score persistence and audit history. Playwright checks the explanation panel. Exact-head verification passed on [GitHub Actions run 48607029024](https://github.com/shobhit75/ClientSphere/actions/runs/48607029024): 38/38 API tests, 9/9 Python tests, 8/8 Playwright tests, API/web builds, web typecheck, database migrations, Docker Compose validation and npm audit (0 vulnerabilities).
+
+
+## Workflow automation
+
+Open /automations from the workspace. CRM admins and sales managers can create and enable/disable tenant-scoped rules. The first supported triggers are lead creation and lead status changes. Lead creation from the CSV import commit is also emitted as a trigger event.
+
+Rules accept up to eight AND-combined conditions over lead status, source and company-presence. The allowlisted actions are:
+- Create a task on the lead, assigned to its current owner.
+- Change the lead's status.
+
+A delay from zero to 86,400 seconds is stored with the execution rather than held in process memory. The API process runs a database-backed worker every two seconds. Multiple API replicas coordinate using PostgreSQL row locks and SKIP LOCKED; five-minute worker leases can be recovered after a process interruption.
+
+Transient failures use exponential retry delays (15, 30, 60 and 120 seconds) and stop after five attempts. Execution history is available at GET /api/v1/automations/executions. Rule updates use optimistic versions. Generated status-change events carry the automation ancestry path: a rule already in the path is not re-enqueued, and the chain cannot exceed five levels.
+
+See the automation API contract in docs/api/automations.md. This first slice does not send emails, call third-party APIs, run arbitrary code, or implement contact/opportunity/activity triggers.

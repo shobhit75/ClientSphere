@@ -4,6 +4,7 @@ import { z } from "zod";
 import { pool } from "../db/pool";
 import { requireAuth, requireRoles, type AuthContext } from "../middleware/auth";
 import { CsvParseError, parseCsv } from "../services/csv";
+import { enqueueAutomationEvent } from "../services/automations";
 
 export const leadImportsRouter = Router();
 leadImportsRouter.use(
@@ -705,6 +706,18 @@ leadImportsRouter.post("/:importId/commit", async (request, response, next) => {
           JSON.stringify({ importJobId: job.id, rowNumber: row.row_number }),
         ],
       );
+      await enqueueAutomationEvent(client, {
+        organizationId: request.auth!.organizationId,
+        actorUserId: request.auth!.userId,
+        eventType: "lead.created",
+        leadId,
+        payload: {
+          status: "new",
+          source: value.source,
+          hasCompany: Boolean(value.companyName),
+          ownerUserId: request.auth!.userId,
+        },
+      });
     }
 
     const skippedRows = Number(job.invalid_rows) + Number(job.duplicate_rows) + racedDuplicateRows;

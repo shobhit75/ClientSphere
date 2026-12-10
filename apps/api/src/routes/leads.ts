@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../db/pool";
 import { canEditLead, requireAuth, requireRoles } from "../middleware/auth";
+import { enqueueAutomationEvent } from "../services/automations";
 
 export const leadsRouter = Router();
 leadsRouter.use(requireAuth);
@@ -86,6 +87,18 @@ leadsRouter.post("/", requireRoles("crm_admin", "sales_manager", "sales_rep", "m
       "INSERT INTO audit_events (organization_id, actor_user_id, entity_type, entity_id, action, metadata) VALUES ($1,$2,'lead',$3,'lead.created',$4::jsonb)",
       [auth.organizationId, auth.userId, row.id, JSON.stringify({ source: value.source })]
     );
+    await enqueueAutomationEvent(client, {
+      organizationId: auth.organizationId,
+      actorUserId: auth.userId,
+      eventType: "lead.created",
+      leadId: row.id,
+      payload: {
+        status: row.status,
+        source: row.source,
+        hasCompany: Boolean(row.company_name),
+        ownerUserId: row.owner_user_id,
+      },
+    });
     await client.query("COMMIT");
     response.status(201).json({ data: {
       id: row.id, firstName: row.first_name, lastName: row.last_name, email: row.email,
@@ -112,7 +125,7 @@ leadsRouter.patch("/:leadId", async (request, response, next) => {
   try {
     await client.query("BEGIN");
     const existing = await client.query(
-      "SELECT id, owner_user_id FROM leads WHERE id = $1 AND organization_id = $2 FOR UPDATE",
+      "SELECT id, owner_user_id, status FROM leads WHERE id = $1 AND organization_id = $2 FOR UPDATE",
       [request.params.leadId, request.auth!.organizationId]
     );
     if (!existing.rowCount) {
@@ -140,6 +153,21 @@ leadsRouter.patch("/:leadId", async (request, response, next) => {
       "INSERT INTO audit_events (organization_id, actor_user_id, entity_type, entity_id, action, metadata) VALUES ($1,$2,'lead',$3,'lead.updated',$4::jsonb)",
       [auth.organizationId, auth.userId, result.rows[0].id, JSON.stringify({ fields: Object.keys(value) })]
     );
+    if (existing.rows[0].status !== result.rows[0].status) {
+      const row = result.rows[0];
+      await enqueueAutomationEvent(client, {
+        organizationId: auth.organizationId,
+        actorUserId: auth.userId,
+        eventType: "lead.status_changed",
+        leadId: row.id,
+        payload: {
+          status: row.status,
+          source: row.source,
+          hasCompany: Boolean(row.company_name),
+          ownerUserId: row.owner_user_id,
+        },
+      });
+    }
     await client.query("COMMIT");
     const row = result.rows[0];
     response.json({ data: {
