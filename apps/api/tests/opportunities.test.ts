@@ -204,8 +204,8 @@ test("creation rejects cross-tenant relationships, mismatched pipeline stages, i
     pipelineId: pipelineA,
     stageId: foreignStage,
   });
-  assert.equal(foreignStageResult.status, 422);
-  assert.equal(foreignStageResult.body.error.code, "STAGE_PIPELINE_MISMATCH");
+  assert.equal(foreignStageResult.status, 404);
+  assert.equal(foreignStageResult.body.error.code, "STAGE_NOT_FOUND");
 
   const mismatchedStage = await createOpportunity(users.manager.cookie, {
     pipelineId: pipelineA,
