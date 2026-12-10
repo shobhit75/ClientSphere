@@ -107,6 +107,13 @@ The API accepts a maximum of 512 KiB, 5,000 data rows and 50 columns. CSV parsin
 Only valid, non-duplicate rows are inserted. The commit runs in one database transaction, writes a lead audit event per inserted lead and an import-job audit event, and uses a locked job state so repeating the commit returns the original result without creating leads twice. The preview endpoint also uses a client idempotency key to make retried requests safe.
 
 
+## Import history and retention
+
+Open /imports/history from the CSV import page to review previous imports. The API keeps a tenant-scoped summary for every job. CRM admins and sales managers can set row-payload retention from 30 to 365 days (default 90) and preview the number of expired imports and rows awaiting cleanup.
+
+Cleanup is explicit: a manager selects **Purge expired row data**. The operation removes stored mapped row values, validation messages and duplicate candidates for expired imports, but preserves the import summary, committed result, audit events and leads already created. Expired preview-only imports can no longer be committed. Cleanup is manager-triggered rather than automatic; an external scheduler can call the protected purge endpoint if scheduled retention enforcement is required.
+
+
 ## Sales reports
 
 Open `/reports/sales` from the CRM workspace. The dashboard displays open pipeline value by currency, probability-weighted pipeline by currency, opportunity stage distribution, closed-deal win rate, the current status mix of leads created in the selected window, and task completion among tasks created in that window.
