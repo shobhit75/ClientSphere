@@ -116,3 +116,16 @@ The API endpoint is `GET /api/v1/reports/sales?range=30d`; supported windows are
 Metric definitions matter: win rate is an all-time snapshot of currently closed deals; lead status is the current state of a lead cohort created during the selected window; task completion is the current state of tasks created during that window. Stage distribution is not presented as historical stage conversion. Monetary values remain separated by currency. Migration 0010 adds composite tenant/time indexes for manager and owner lead cohorts plus tenant/time indexes for task reporting; weighted forecast amounts are rounded to two decimal places in the API.
 
 API tests cover tenant and role visibility, mixed currencies, pipeline outcomes, lead/task cohorts and invalid windows. The Playwright suite also checks manager and representative report access. Exact-head CI evidence: [run 48600952967](https://github.com/shobhit75/ClientSphere/actions/runs/48600952967) reports 37/37 API tests, 8/8 Playwright tests, 3 Python tests, migrations, API/web builds, web typecheck and npm audit (0 vulnerabilities) successful at the individual-step level. GitHub still returned the aggregate workflow/check status as `in_progress` at the time this evidence was recorded.
+
+
+## Explainable lead scoring
+
+Open a lead profile at `/leads/:leadId`. An authorized lead owner, sales manager or CRM admin can select **Calculate lead score**. The profile shows the saved numeric score, priority band, actionability, scoring version and all seven factor contributions with human-readable reasons.
+
+The Express route `POST /api/v1/leads/:leadId/score` requires an empty body. The API derives the lead signals from the authenticated tenant's database records and verifies the caller may score the lead. It forwards no name or raw email to Python. Scoring runs in the internal FastAPI service at `POST /v1/leads/score` with the shared internal service token. Docker Compose uses the service DNS name `http://intelligence:8000`; local development uses `http://localhost:8000`.
+
+The `rules-v1` score is a deterministic 0–100 prioritization heuristic. It uses source (30 points), email availability (10), company (10), job title (5), CRM status (20), recent activity (15) and lead age (10). See [the scoring API contract](api/lead-scoring.md) for every band and exact mapping. Each factor exposes its own contribution and reason. Converted and unqualified leads are explicitly not actionable.
+
+This is not a trained or calibrated predictive model. Do not use it as an automatic decision about a person. It has not been validated against historic outcomes or fairness criteria.
+
+Python tests cover scoring determinism, rule explanations, banding, validation and internal-token access. API tests use a local scoring-service stub to verify tenant scope, owner permissions, non-PII feature payload, database score persistence and audit history. Playwright checks the explanation panel.
