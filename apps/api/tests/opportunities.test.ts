@@ -251,7 +251,7 @@ test("sales representatives cannot assign another owner, while managers can reas
 });
 
 test("opportunity updates enforce optimistic versions and validate stage changes", async () => {
-  const created = await createOpportunity(users.manager.cookie);
+  const created = await createOpportunity(users.manager.cookie, { ownerUserId: users.owner.id });
   assert.equal(created.status, 201);
   const id = created.body.data.id;
 
