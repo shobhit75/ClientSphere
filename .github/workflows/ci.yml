@@ -49,6 +49,8 @@ jobs:
       - run: npm run build -w @clientsphere/api
       - run: npm run typecheck -w @clientsphere/web
       - run: npm run build -w @clientsphere/web
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
 
   python:
     runs-on: ubuntu-latest

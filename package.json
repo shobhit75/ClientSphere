@@ -11,11 +11,13 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "db:migrate": "npm run db:migrate -w @clientsphere/api",
-    "db:seed": "npm run db:seed -w @clientsphere/api"
+    "db:seed": "npm run db:seed -w @clientsphere/api",
+    "e2e": "playwright test"
   },
   "devDependencies": {
     "concurrently": "9.1.2",
-    "typescript": "5.7.3"
+    "typescript": "5.7.3",
+    "@playwright/test": "1.65.2"
   },
   "engines": {
     "node": ">=22"

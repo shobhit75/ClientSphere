@@ -35,13 +35,13 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: browser workflow assurance and CRM entity coverage
+## Next concrete milestone: complete CRM entity coverage and expand browser assurance
 
-1. Add activity and task/call/email/meeting APIs linked to leads, contacts and opportunities, with tenant-safe permissions and audit history.
-2. Add a user-facing activity timeline to opportunity detail; do not present audit events as customer activity.
-3. Add a tenant-scoped active-member directory so owners and managers can search and add opportunity team members from the UI.
-4. Add browser E2E coverage for creating, assigning, closing, reopening and concurrently editing opportunities, including stale-version conflict recovery.
-5. Add import preview/commit and sales dashboards after the opportunity workflow is stable.
+1. Extend activity associations from opportunities to leads and contacts, preserving tenant scope and audit history.
+2. Add timeline pagination, activity filtering and activity edit controls; the current opportunity page loads the latest 100 records.
+3. Extend browser E2E coverage to opportunity creation, manager assignment, closed-won/closed-lost transitions and reopening.
+4. Add import preview/commit, deduplication review and sales dashboards after the core CRM entity workflows are stable.
+5. Add recurring security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
 
 ## Remaining assessment milestones
 
@@ -67,8 +67,8 @@ AI/agentic extensions remain required across relevant assessments: provider abst
 Frontend branch verification:
 - PR #4 adds the opportunity Kanban and detail workflow on top of PR #3. The branch uses the existing authenticated API client and cookie session; it does not create a second login/session flow.
 - The UI currently supports removing team members for owners/managers, but adding members from a searchable picker awaits a tenant-scoped member-directory endpoint.
-- The activity panel explicitly reports that call/email/meeting/task timeline functionality is not yet implemented; audit rows are not mislabeled as CRM activity.
-- GitHub Actions run [48568611276](https://github.com/shobhit75/ClientSphere/actions/runs/48568611276) passed on the UI + dependency-patch code commit. It passed Compose validation, database migrations, API tests/build, web typecheck/production build and Python tests. The later change to this roadmap file is documentation-only. No production deployment or browser E2E certification is implied by a green build.
+- The detail page includes the real opportunity activity timeline for tasks, calls, emails, meetings and notes, including task completion/reopening and optimistic activity-version conflict recovery. The audit log remains separate from user-facing CRM activity.
+- GitHub Actions run [48576494844](https://github.com/shobhit75/ClientSphere/actions/runs/48576494844) passed on the Playwright E2E branch. It passed Compose validation, migrations, 26/26 API tests, API build, web typecheck/production build, Chromium browser tests (4/4), Python tests, clean `npm ci` and the npm audit gate (0 vulnerabilities).
 
 
 ## Frontend dependency security baseline
@@ -87,3 +87,11 @@ Frontend branch verification:
 - Opportunity team candidate search is scoped to active members of the current organization and only available to the opportunity owner or CRM managers/admins. Current owner/team members are excluded.
 - The opportunity detail page now displays the user-facing timeline, lets owners/editors/managers log activities, supports task completion, and includes team candidate search plus collaborator/editor assignment.
 - Verification passed: [GitHub Actions run 48572371636](https://github.com/shobhit75/ClientSphere/actions/runs/48572371636) completed successfully with Compose validation, migrations 0001–0007, 26/26 API tests, API build, web typecheck/production build, Python tests, clean `npm ci` and 0 moderate-or-higher npm advisories.
+
+
+## Browser workflow assurance delivery
+- Added Playwright 1.65.2 and a production-server test configuration. CI starts the compiled Express API and Next.js application, waits for readiness and executes Chromium browser tests against the real PostgreSQL-backed API.
+- Four browser tests passed in [run 48576494844](https://github.com/shobhit75/ClientSphere/actions/runs/48576494844): board-to-detail navigation; stale opportunity edit after a teammate's stage move; stale task completion after another user completes the same task; and owner-led addition of an active organization member as an editor.
+- The opportunity and activity concurrency scenarios are intentionally tested separately because opportunity `version` and activity `version` are independent concurrency domains.
+- CI evidence on the same commit includes 26/26 API tests, successful API/web production builds, Python tests, `npm ci` and 0 moderate-or-higher npm audit findings.
+- PR #6 adds this browser-assurance milestone on top of PR #5. No pull request in the stacked sequence has been merged or deployed by this work.
