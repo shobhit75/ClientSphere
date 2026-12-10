@@ -30,6 +30,14 @@ type Opportunity = {
   version: number; team: TeamMember[];
   createdAt: string; updatedAt: string;
 };
+type Activity = {
+  id: string; kind: "task" | "call" | "email" | "meeting" | "note";
+  subject: string; body: string | null; dueAt: string | null;
+  completedAt: string | null; isCompleted: boolean;
+  owner: { id: string; name: string }; createdBy: { id: string; name: string };
+  createdAt: string; updatedAt: string; version: number;
+};
+type TeamCandidate = { id: string; fullName: string; email: string; role: string };
 type PipelineDetail = { data: { stages: Stage[] } };
 
 const managerRoles = ["crm_admin", "sales_manager"];
@@ -54,12 +62,30 @@ export default function OpportunityDetailPage() {
   const [removingUserId, setRemovingUserId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [activityKind, setActivityKind] = useState<Activity["kind"]>("task");
+  const [activitySubject, setActivitySubject] = useState("");
+  const [activityBody, setActivityBody] = useState("");
+  const [activityDueAt, setActivityDueAt] = useState("");
+  const [activitySaving, setActivitySaving] = useState(false);
+  const [activityUpdatingId, setActivityUpdatingId] = useState("");
+  const [teamSearch, setTeamSearch] = useState("");
+  const [teamCandidates, setTeamCandidates] = useState<TeamCandidate[]>([]);
+  const [teamCandidateId, setTeamCandidateId] = useState("");
+  const [teamCandidateRole, setTeamCandidateRole] = useState<"collaborator" | "editor">("collaborator");
+  const [teamSearching, setTeamSearching] = useState(false);
+  const [teamAdding, setTeamAdding] = useState(false);
 
   const loadOpportunity = useCallback(async () => {
     if (!opportunityId) return;
     const result = await api<{ data: Opportunity }>("/opportunities/" + opportunityId);
     const record = result.data;
-    const pipelineResult = await api<PipelineDetail>("/pipelines/" + record.pipeline.id);
+    const [pipelineResult, activityResult] = await Promise.all([
+      api<PipelineDetail>("/pipelines/" + record.pipeline.id),
+      api<{ data: Activity[]; meta: { page: number; pageSize: number; total: number } }>(
+        "/opportunities/" + opportunityId + "/activities?page=1&pageSize=100",
+      ),
+    ]);
     setOpportunity(record);
     setName(record.name);
     setAmount(String(record.amount));
@@ -67,6 +93,7 @@ export default function OpportunityDetailPage() {
     setExpectedCloseDate(dateValue(record.expectedCloseDate));
     setStageId(record.stage.id);
     setStages(pipelineResult.data.stages);
+    setActivities(activityResult.data);
   }, [opportunityId]);
 
   useEffect(() => {
@@ -157,6 +184,104 @@ export default function OpportunityDetailPage() {
       }
     } finally {
       setRemovingUserId("");
+    }
+  }
+
+  async function loadTeamCandidates() {
+    if (!opportunity || !canManageTeam) return;
+    setTeamSearching(true);
+    setError("");
+    try {
+      const result = await api<{ data: TeamCandidate[] }>(
+        "/opportunities/" + opportunity.id + "/team/candidates?search=" + encodeURIComponent(teamSearch.trim()),
+      );
+      setTeamCandidates(result.data);
+      setTeamCandidateId(result.data[0]?.id || "");
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "Team candidates could not be loaded.");
+    } finally {
+      setTeamSearching(false);
+    }
+  }
+
+  async function searchTeamCandidates(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await loadTeamCandidates();
+  }
+
+  async function addTeamMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!opportunity || !canManageTeam || !teamCandidateId || teamAdding) return;
+    setTeamAdding(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/opportunities/" + opportunity.id + "/team", {
+        method: "POST",
+        body: JSON.stringify({ userId: teamCandidateId, role: teamCandidateRole }),
+      });
+      const added = teamCandidates.find((candidate) => candidate.id === teamCandidateId);
+      setTeamCandidateId("");
+      await loadOpportunity();
+      await loadTeamCandidates();
+      setNotice((added?.fullName || "Team member") + " was added to the opportunity.");
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "The team member could not be added.");
+    } finally {
+      setTeamAdding(false);
+    }
+  }
+
+  async function createActivity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!opportunity || !canEdit || !activitySubject.trim() || activitySaving) return;
+    setActivitySaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const dueAt = activityDueAt ? new Date(activityDueAt).toISOString() : undefined;
+      await api("/opportunities/" + opportunity.id + "/activities", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: activityKind,
+          subject: activitySubject.trim(),
+          body: activityBody.trim() || undefined,
+          dueAt,
+        }),
+      });
+      setActivitySubject("");
+      setActivityBody("");
+      setActivityDueAt("");
+      await loadOpportunity();
+      setNotice("Activity added to the opportunity timeline.");
+    } catch (value) {
+      setError(value instanceof Error ? value.message : "The activity could not be created.");
+    } finally {
+      setActivitySaving(false);
+    }
+  }
+
+  async function updateTask(activity: Activity, completed: boolean) {
+    if (!opportunity || activity.kind !== "task" || activityUpdatingId) return;
+    setActivityUpdatingId(activity.id);
+    setError("");
+    setNotice("");
+    try {
+      await api("/opportunities/activities/" + activity.id, {
+        method: "PATCH",
+        body: JSON.stringify({ expectedVersion: activity.version, completed }),
+      });
+      await loadOpportunity();
+      setNotice(completed ? "Task marked complete." : "Task reopened.");
+    } catch (value) {
+      if (value instanceof ApiError && value.code === "ACTIVITY_VERSION_CONFLICT") {
+        await loadOpportunity();
+        setNotice("This activity changed in another session. The latest timeline is loaded; review it before updating again.");
+      } else {
+        setError(value instanceof Error ? value.message : "The task could not be updated.");
+      }
+    } finally {
+      setActivityUpdatingId("");
     }
   }
 
@@ -283,12 +408,98 @@ export default function OpportunityDetailPage() {
                   </div>
                 ))}
               </div>
+              {canManageTeam && (
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <form onSubmit={searchTeamCandidates} className="space-y-2">
+                    <label className="block text-xs font-semibold text-slate-600">Find an organization member
+                      <input value={teamSearch} onChange={(event) => setTeamSearch(event.target.value)} placeholder="Search name or email" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                    </label>
+                    <button disabled={teamSearching} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">{teamSearching ? "Searching…" : "Search members"}</button>
+                  </form>
+                  {teamCandidates.length > 0 && (
+                    <form onSubmit={addTeamMember} className="mt-3 space-y-2">
+                      <label className="block text-xs font-semibold text-slate-600">Member
+                        <select value={teamCandidateId} onChange={(event) => setTeamCandidateId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                          {teamCandidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.fullName} · {candidate.email}</option>)}
+                        </select>
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-600">Access
+                        <select value={teamCandidateRole} onChange={(event) => setTeamCandidateRole(event.target.value as "collaborator" | "editor")} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                          <option value="collaborator">Collaborator · view only</option>
+                          <option value="editor">Editor · can edit opportunity</option>
+                        </select>
+                      </label>
+                      <button disabled={teamAdding || !teamCandidateId} className="w-full rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{teamAdding ? "Adding…" : "Add to team"}</button>
+                    </form>
+                  )}
+                  {teamCandidates.length === 0 && teamSearch && !teamSearching && <p className="mt-2 text-xs text-slate-400">No eligible members found. Current team members are excluded.</p>}
+                </div>
+              )}
               {!canManageTeam && <p className="mt-3 text-xs text-slate-400">Only the owner, a sales manager or a CRM administrator can manage team membership.</p>}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <h2 className="font-semibold text-slate-900">Activity and audit</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-500">Opportunity changes and team updates are recorded in the API audit log. A user-facing activity timeline for calls, emails, meetings and tasks is a separate milestone and is not represented here as completed.</p>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold text-slate-900">Activity timeline</h2>
+                  <p className="mt-1 text-xs text-slate-500">Tasks, calls, emails, meetings and notes linked to this opportunity.</p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{activities.length}</span>
+              </div>
+              {canEdit && (
+                <form onSubmit={createActivity} className="mt-4 space-y-3 border-b border-slate-100 pb-4">
+                  <h3 className="text-sm font-semibold text-slate-800">Log an activity</h3>
+                  <label className="block text-xs font-medium text-slate-600">Type
+                    <select value={activityKind} onChange={(event) => setActivityKind(event.target.value as Activity["kind"])} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                      <option value="task">Task</option>
+                      <option value="call">Call</option>
+                      <option value="email">Email</option>
+                      <option value="meeting">Meeting</option>
+                      <option value="note">Note</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs font-medium text-slate-600">Subject
+                    <input value={activitySubject} onChange={(event) => setActivitySubject(event.target.value)} required maxLength={200} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="e.g. Follow up on the proposal" />
+                  </label>
+                  <label className="block text-xs font-medium text-slate-600">Details
+                    <textarea value={activityBody} onChange={(event) => setActivityBody(event.target.value)} rows={3} maxLength={10000} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Add context or meeting notes…" />
+                  </label>
+                  {activityKind === "task" && (
+                    <label className="block text-xs font-medium text-slate-600">Due date and time
+                      <input type="datetime-local" value={activityDueAt} onChange={(event) => setActivityDueAt(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                    </label>
+                  )}
+                  <button disabled={activitySaving || !activitySubject.trim()} className="w-full rounded-lg bg-indigo-600 px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{activitySaving ? "Saving…" : "Add activity"}</button>
+                </form>
+              )}
+              <div className="mt-4 space-y-3">
+                {activities.length === 0 ? <p className="py-4 text-center text-sm text-slate-400">No activities yet. Log the first call, task, email, meeting or note.</p> : activities.map((activity) => {
+                  const mayUpdate = isManager || canEdit || activity.owner.id === session.user.id || activity.createdBy.id === session.user.id;
+                  return (
+                    <article key={activity.id} className="rounded-xl border border-slate-100 p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-indigo-600">{activity.kind}</p>
+                          <h3 className="mt-1 text-sm font-semibold text-slate-900">{activity.subject}</h3>
+                        </div>
+                        {activity.kind === "task" && (
+                          <span className={"rounded-full px-2 py-1 text-[10px] font-semibold " + (activity.isCompleted ? "bg-emerald-100 text-emerald-800" : "bg-amber-50 text-amber-800")}>{activity.isCompleted ? "Completed" : "Open task"}</span>
+                        )}
+                      </div>
+                      {activity.body && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-600">{activity.body}</p>}
+                      <div className="mt-3 space-y-1 text-[11px] text-slate-400">
+                        <p>Owner: {activity.owner.name} · Logged by {activity.createdBy.name}</p>
+                        <p>{new Date(activity.createdAt).toLocaleString()}{activity.dueAt ? " · Due " + new Date(activity.dueAt).toLocaleString() : ""}</p>
+                      </div>
+                      {activity.kind === "task" && mayUpdate && (
+                        <button type="button" disabled={activityUpdatingId === activity.id} onClick={() => void updateTask(activity, !activity.isCompleted)} className="mt-3 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+                          {activityUpdatingId === activity.id ? "Updating…" : activity.isCompleted ? "Reopen task" : "Mark complete"}
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             </section>
           </aside>
         </div>
