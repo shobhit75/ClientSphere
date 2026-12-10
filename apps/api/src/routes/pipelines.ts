@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { pool } from "../db/pool";
 import { requireAuth, requireRoles } from "../middleware/auth";
@@ -51,7 +51,7 @@ function isUuid(value: string): boolean {
   return uuidSchema.safeParse(value).success;
 }
 
-function validationError(response: Parameters<Parameters<typeof pipelinesRouter.get>[1]>[1], message: string): void {
+function validationError(response: Response, message: string): void {
   response.status(400).json({ error: { code: "VALIDATION_ERROR", message } });
 }
 
@@ -377,10 +377,10 @@ pipelinesRouter.patch("/:pipelineId/stages/:stageId", managerOnly, async (reques
     }
 
     // Moving a stage to closed-won or closed-lost clears the opposite flag.
-    const closedWon = value.isClosedWon === true && value.isClosedLost === undefined ? true : nextWon;
-    const closedLost = value.isClosedLost === true && value.isClosedWon === undefined ? true : nextLost;
-    const safeClosedWon = value.isClosedWon === true && value.isClosedLost === undefined ? true : closedWon;
-    const safeClosedLost = value.isClosedLost === true && value.isClosedWon === undefined ? true : closedLost;
+    let safeClosedWon = nextWon;
+    let safeClosedLost = nextLost;
+    if (value.isClosedWon === true && value.isClosedLost === undefined) safeClosedLost = false;
+    if (value.isClosedLost === true && value.isClosedWon === undefined) safeClosedWon = false;
 
     const updated = await client.query(
       `UPDATE pipeline_stages
