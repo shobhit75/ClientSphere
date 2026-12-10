@@ -1,6 +1,6 @@
 # Delivery roadmap
 
-## Current milestone: CRM foundation and initial pipeline/stage API layer
+## Current milestone: CRM foundation, pipeline/stage APIs and opportunity management
 
 Implemented in the baseline and this delivery branch:
 - Next.js App Router / TypeScript / Tailwind web workspace and Express REST API.
@@ -18,6 +18,12 @@ Implemented in the baseline and this delivery branch:
 - Pipeline or stage deactivation is blocked while opportunities reference the record.
 - Migration 0003 adds pipeline lifecycle fields and a composite opportunity foreign key over organization, pipeline and stage; migration 0004 adds pipeline-stage creation timestamps.
 - Pipeline integration tests cover authentication, role restrictions, tenant isolation, audit events, duplicate positions, inactive records and database rejection of a stage from another pipeline in the same organization.
+- Opportunity list/create/detail/update APIs with organization-scoped visibility, active company/owner/pipeline/stage validation and transactional audit events.
+- Opportunity assignment rules: admins/managers can read across the organization; sales representatives see owned or team-assigned records; owners and team editors can edit; collaborators are read-only.
+- Opportunity team endpoints add/change/remove collaborator or editor memberships; only managers/admins or the opportunity owner may manage membership.
+- Stage transitions are validated server-side; only managers/admins can reopen closed opportunities or move records between pipelines.
+- Migration 0005 introduces an optimistic concurrency version; migration 0006 adds owner/team access indexes and a database constraint for the supported team roles. Opportunity edits and team mutations increment it; stale PATCH requests return 409 rather than overwriting newer data.
+- Opportunity API contract and permission matrix: [docs/api/opportunities.md](api/opportunities.md).
 - Docker Compose for PostgreSQL, Redis, API, web and intelligence; .dockerignore, local-only port binding and environment-based secrets.
 - CI for Compose config, Postgres migration, API integration tests, API TypeScript build, web typecheck/build and Python tests.
 
@@ -25,15 +31,17 @@ Verification evidence:
 - GitHub Actions run [48552177995](https://github.com/shobhit75/ClientSphere/actions/runs/48552177995) completed successfully for the pipeline/stage API branch.
 - It passed Compose config validation, all four PostgreSQL migrations, API integration tests (including revocable sessions, contact-company M:N, cross-tenant pipeline reads/writes, role restrictions, stage lifecycle checks and the composite pipeline/stage foreign key), API TypeScript build, web typecheck/build and FastAPI tests.
 - This verifies the CI checks listed above. It does not prove a production deployment, live external integrations, load/security certification or a full runtime/worker drill.
+- Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
+- That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: opportunity workflow and pipeline board
+## Next concrete milestone: Kanban UI and activity timeline
 
-1. Add opportunity create/list/detail/update APIs and opportunity team member management.
-2. Ensure opportunity create/update validates that its pipeline and stage are active and the stage belongs to that exact pipeline and organization.
-3. Add server-validated stage transitions, including closed-won/closed-lost and invalid-transition rules.
-4. Build the pipeline Kanban view with optimistic UI updates and rollback on API failure.
-5. Add concurrency/conflict tests for opportunity edits, team permissions and stage transitions.
-6. Add activity timeline and task/call/email/meeting records linked to leads, contacts and opportunities.
+1. Build the pipeline Kanban board against the verified pipeline and opportunity APIs.
+2. Add drag/drop stage moves using `expectedVersion`; handle 409 conflicts by reloading the opportunity instead of silently overwriting a teammate's change.
+3. Build opportunity detail with amount, company, owner, stage, expected close date and editable team panel.
+4. Add activity timeline and task/call/email/meeting records linked to leads, contacts and opportunities.
+5. Add browser E2E coverage for creating, assigning, closing, reopening and concurrently editing opportunities.
+6. Add import preview/commit and sales dashboards after the opportunity workflow is stable.
 
 ## Remaining assessment milestones
 
