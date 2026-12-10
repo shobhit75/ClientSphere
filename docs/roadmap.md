@@ -35,7 +35,7 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: activity timeline and browser workflow assurance
+## Next concrete milestone: browser workflow assurance and CRM entity coverage
 
 1. Add activity and task/call/email/meeting APIs linked to leads, contacts and opportunities, with tenant-safe permissions and audit history.
 2. Add a user-facing activity timeline to opportunity detail; do not present audit events as customer activity.
@@ -75,7 +75,10 @@ Frontend branch verification:
 - CI initially reported the web app on Next.js 15.3.3 and React 19.0.0. The web app is on the App Router, so the React Server Components advisories are relevant to its framework dependency chain.
 - Updated the declared web dependencies to Next.js 15.5.29 and React/React DOM 19.0.7. Next.js documents 15.5.29 as its patched 15.x release for the November 3, 2026 security release; React's January 26, 2026 update lists patched React Server Component packages beginning at 19.0.4 for the 19.0 line.
 - References: [Next.js November 2026 Security Release](https://nextjs.org/blog/november-2026-security-release), [React Server Components security update](https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components), [Next.js support policy](https://nextjs.org/support-policy).
-- This is a targeted direct-dependency patch, not a claim that every transitive npm advisory is resolved. The successful CI install still reports 3 npm advisories (1 moderate, 2 high); their package-level details are not yet triaged. A lockfile and recurring full dependency-audit gate are still outstanding.
+- Added a committed npm v3 lockfile and moved CI to `npm ci` plus an enforced `npm audit --audit-level=moderate` gate. The lock resolves Next.js 15.5.29, React/React DOM 19.0.7, PostCSS 8.5.23 and Zod 4.6.7. A root npm override ensures Next.js does not install its earlier nested PostCSS 8.4.31 copy.
+- Audit findings were traced to PostCSS source-map/XSS advisories and the October 2026 Zod 3.x memory-exhaustion advisory. Zod 3 has no patched release for the latter; the API was moved to Zod 4.6.7 and passed all API tests/build.
+- Verification: [GitHub Actions run 48572371636](https://github.com/shobhit75/ClientSphere/actions/runs/48572371636) completed successfully: clean install, 0 npm audit vulnerabilities, migrations, 26/26 API tests, API build, web typecheck/production build, and Python tests.
+- This records the current lockfile graph and npm audit database result; it is not a guarantee that future vulnerabilities cannot emerge. Keep the audit gate active and refresh dependencies regularly.
 
 
 ## Opportunity activities and team-directory API delivery
@@ -83,4 +86,4 @@ Frontend branch verification:
 - The opportunity activity API supports tenant-scoped read/create/update for tasks, calls, emails, meetings and notes. Task completion/reopening is versioned; activity changes emit audit events.
 - Opportunity team candidate search is scoped to active members of the current organization and only available to the opportunity owner or CRM managers/admins. Current owner/team members are excluded.
 - The opportunity detail page now displays the user-facing timeline, lets owners/editors/managers log activities, supports task completion, and includes team candidate search plus collaborator/editor assignment.
-- CI verification for the activity API, updated frontend and dependency patch is pending on this branch. Do not mark complete until the new run succeeds.
+- Verification passed: [GitHub Actions run 48572371636](https://github.com/shobhit75/ClientSphere/actions/runs/48572371636) completed successfully with Compose validation, migrations 0001–0007, 26/26 API tests, API build, web typecheck/production build, Python tests, clean `npm ci` and 0 moderate-or-higher npm advisories.
