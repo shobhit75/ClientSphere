@@ -35,12 +35,12 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: opportunity lifecycle and CRM reporting
+## Next concrete milestone: CRM reporting and sales intelligence
 
-1. Extend browser E2E coverage to opportunity creation, manager close-won/close-lost transitions and manager-only reopening.
-2. Add sales dashboards for pipeline value, stage conversion and activity completion using organization-scoped API queries.
-3. Extend the Python lead-processing service with explainable normalization/scoring that complements (rather than replaces) deterministic CSV validation.
-4. Add import history/retry controls and retention policy after operational usage requirements are defined.
+1. Add sales dashboards for pipeline value, stage conversion, win/loss rate and activity completion using organization-scoped API queries.
+2. Extend the Python lead-processing service with explainable normalization/scoring that complements (rather than replaces) deterministic CSV validation.
+3. Add import-history and retention controls after operational usage requirements are defined.
+4. Add accessibility coverage and deeper workflow security scenarios for the CRM browser suite.
 5. Continue security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
 
 ## Remaining assessment milestones
@@ -113,3 +113,10 @@ Frontend branch verification:
 - Each new lead and the import job receive audit events. The original CSV text and unmapped columns are not stored.
 - The web page `/imports/leads` supports file selection, suggested/confirmed column mapping, preview counts, paginated row review and committing valid rows.
 - Added integration and production-browser tests for quoted CSV parsing, validation, exact-email duplicate detection, tenant/owner boundaries, idempotency, audit, and preview-to-commit UI behavior. GitHub Actions run [48593452876](https://github.com/shobhit75/ClientSphere/actions/runs/48593452876) passed on implementation commit `7f829a9149bd96d11aababd59591e8fd2def38c7`: migration 0009, 34/34 API tests, API build, web typecheck/production build, 6/6 Playwright Chromium tests, Python tests and npm audit (0 vulnerabilities). No production deployment is implied.
+
+
+## Opportunity lifecycle browser assurance (PR #9)
+- Extended the production-browser fixture with a real sales manager, a representative-owned opportunity and explicit Qualification, Closed Won and Closed Lost stages.
+- Added a browser workflow that closes the opportunity as won, verifies a representative cannot reopen it (including the `REOPEN_FORBIDDEN` API response), confirms the UI disables unavailable stages, reopens it as a manager, and then closes it as lost.
+- The test asserts the persisted stage IDs and optimistic version sequence (1 → 2 → 3 → 4), not only the UI labels.
+- The existing API integration suite already tests the corresponding close/reopen transition rules and stale-version semantics; PR #9 adds the missing real-browser proof. CI verification is pending; no production deployment is implied.
