@@ -76,7 +76,7 @@ test.describe("ClientSphere lead import browser workflow", () => {
       await expect(page.getByRole("heading", { name: "Preview review" })).toBeVisible();
       await expect(page.getByText("Ready to import")).toBeVisible();
       await expect(page.getByText("Duplicate", { exact: true })).toBeVisible();
-      await expect(page.getByText("Invalid", { exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "Invalid" }).locator("span")).toBeVisible();
       await expect(page.getByText("Existing lead: Existing Contact (" + existingEmail + ")")).toBeVisible();
 
       await page.getByRole("button", { name: "Commit valid rows" }).click();
