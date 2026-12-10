@@ -419,7 +419,7 @@ export default function OpportunityDetailPage() {
                   {teamCandidates.length > 0 && (
                     <form onSubmit={addTeamMember} className="mt-3 space-y-2">
                       <label className="block text-xs font-semibold text-slate-600">Member
-                        <select value={teamCandidateId} onChange={(event) => setTeamCandidateId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                        <select aria-label="Team member to add" value={teamCandidateId} onChange={(event) => setTeamCandidateId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
                           {teamCandidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.fullName} · {candidate.email}</option>)}
                         </select>
                       </label>
