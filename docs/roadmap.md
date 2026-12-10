@@ -31,6 +31,8 @@ Verification evidence:
 - GitHub Actions run [48552177995](https://github.com/shobhit75/ClientSphere/actions/runs/48552177995) completed successfully for the pipeline/stage API branch.
 - It passed Compose config validation, all four PostgreSQL migrations, API integration tests (including revocable sessions, contact-company M:N, cross-tenant pipeline reads/writes, role restrictions, stage lifecycle checks and the composite pipeline/stage foreign key), API TypeScript build, web typecheck/build and FastAPI tests.
 - This verifies the CI checks listed above. It does not prove a production deployment, live external integrations, load/security certification or a full runtime/worker drill.
+- Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
+- That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
 ## Next concrete milestone: Kanban UI and activity timeline
 
