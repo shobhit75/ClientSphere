@@ -47,8 +47,8 @@ const stagePatch = z.object({
 const uuidSchema = z.string().uuid();
 const managerOnly = requireRoles("crm_admin", "sales_manager");
 
-function isUuid(value: string): boolean {
-  return uuidSchema.safeParse(value).success;
+function isUuid(value: string | string[] | undefined): boolean {
+  return typeof value === "string" && uuidSchema.safeParse(value).success;
 }
 
 function validationError(response: Response, message: string): void {
