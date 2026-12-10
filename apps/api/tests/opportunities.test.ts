@@ -22,6 +22,7 @@ let pipelineA = "";
 let pipelineB = "";
 let inactivePipeline = "";
 let foreignPipeline = "";
+let inactiveStage = "";
 let openStageA = "";
 let secondStageA = "";
 let wonStageA = "";
@@ -117,15 +118,17 @@ before(async () => {
        ($1,$2,'Closed Won',2,100,TRUE,FALSE),
        ($1,$2,'Closed Lost',3,0,FALSE,TRUE),
        ($1,$3,'Partner Review',0,30,FALSE,FALSE),
+       ($1,$6,'Inactive pipeline stage',0,10,FALSE,FALSE),
        ($4,$5,'Foreign Review',0,30,FALSE,FALSE)
      RETURNING id,pipeline_id,name`,
-    [orgA, pipelineA, pipelineB, orgB, foreignPipeline],
+    [orgA, pipelineA, pipelineB, orgB, foreignPipeline, inactivePipeline],
   );
   openStageA = stageRows.rows.find((row) => row.name === "Qualification")!.id;
   secondStageA = stageRows.rows.find((row) => row.name === "Proposal")!.id;
   wonStageA = stageRows.rows.find((row) => row.name === "Closed Won")!.id;
   lostStageA = stageRows.rows.find((row) => row.name === "Closed Lost")!.id;
   openStageB = stageRows.rows.find((row) => row.name === "Partner Review")!.id;
+  inactiveStage = stageRows.rows.find((row) => row.name === "Inactive pipeline stage")!.id;
   foreignStage = stageRows.rows.find((row) => row.name === "Foreign Review")!.id;
 
   const company = await pool.query(
@@ -212,9 +215,10 @@ test("creation rejects cross-tenant relationships, mismatched pipeline stages, i
 
   const inactivePipelineResult = await createOpportunity(users.manager.cookie, {
     pipelineId: inactivePipeline,
-    stageId: openStageA,
+    stageId: inactiveStage,
   });
-  assert.equal(inactivePipelineResult.status, 404);
+  assert.equal(inactivePipelineResult.status, 409);
+  assert.equal(inactivePipelineResult.body.error.code, "PIPELINE_OR_STAGE_INACTIVE");
 
   const closedInitialStage = await createOpportunity(users.manager.cookie, { stageId: wonStageA });
   assert.equal(closedInitialStage.status, 409);
