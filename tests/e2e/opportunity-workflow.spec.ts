@@ -1,0 +1,286 @@
+import "dotenv/config";
+import { test, expect, type Page } from "@playwright/test";
+import { Pool } from "pg";
+import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
+
+type TestUser = {
+  id: string;
+  email: string;
+  fullName: string;
+};
+
+type TestFixture = {
+  organizationId: string;
+  pipelineId: string;
+  qualificationStageId: string;
+  proposalStageId: string;
+  opportunityId: string;
+  activityOpportunityId: string;
+  activityId: string;
+  taskSubject: string;
+  owner: TestUser;
+  editor: TestUser;
+  candidate: TestUser;
+  password: string;
+};
+
+let database: Pool;
+let fixture: TestFixture;
+
+async function createUser(
+  organizationId: string,
+  role: "sales_rep",
+  fullName: string,
+  email: string,
+  passwordHash: string,
+): Promise<TestUser> {
+  const user = await database.query(
+    "INSERT INTO users(email, full_name, password_hash) VALUES ($1,$2,$3) RETURNING id",
+    [email, fullName, passwordHash],
+  );
+  const id = user.rows[0].id as string;
+  await database.query(
+    "INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ($1,$2,$3)",
+    [organizationId, id, role],
+  );
+  return { id, email, fullName };
+}
+
+async function createOpportunity(
+  organizationId: string,
+  pipelineId: string,
+  stageId: string,
+  ownerUserId: string,
+  name: string,
+  amount: number,
+): Promise<string> {
+  const result = await database.query(
+    "INSERT INTO opportunities(organization_id,name,amount,currency,pipeline_id,stage_id,owner_user_id) " +
+    "VALUES ($1,$2,$3,'INR',$4,$5,$6) RETURNING id",
+    [organizationId, name, amount, pipelineId, stageId, ownerUserId],
+  );
+  return result.rows[0].id as string;
+}
+
+test.describe("ClientSphere opportunity browser workflows", () => {
+  test.describe.configure({ mode: "serial" });
+
+  test.beforeAll(async () => {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) throw new Error("DATABASE_URL is required for browser E2E tests.");
+    database = new Pool({ connectionString });
+
+    const suffix = randomUUID();
+    const password = "E2E-" + randomUUID() + "-StrongPassword";
+    const passwordHash = await bcrypt.hash(password, 4);
+
+    const organization = await database.query(
+      "INSERT INTO organizations(name,slug) VALUES ($1,$2) RETURNING id",
+      ["ClientSphere Browser E2E " + suffix, "clientsphere-e2e-" + suffix],
+    );
+    const organizationId = organization.rows[0].id as string;
+
+    const owner = await createUser(
+      organizationId, "sales_rep", "E2E Opportunity Owner",
+      "e2e-owner-" + suffix + "@example.test", passwordHash,
+    );
+    const editor = await createUser(
+      organizationId, "sales_rep", "E2E Opportunity Editor",
+      "e2e-editor-" + suffix + "@example.test", passwordHash,
+    );
+    const candidate = await createUser(
+      organizationId, "sales_rep", "E2E Team Candidate",
+      "e2e-candidate-" + suffix + "@example.test", passwordHash,
+    );
+
+    const pipeline = await database.query(
+      "INSERT INTO pipelines(organization_id,name,is_default) VALUES ($1,$2,TRUE) RETURNING id",
+      [organizationId, "E2E Sales Pipeline " + suffix],
+    );
+    const pipelineId = pipeline.rows[0].id as string;
+    const stages = await database.query(
+      "INSERT INTO pipeline_stages(organization_id,pipeline_id,name,position,probability,is_closed_won,is_closed_lost) " +
+      "VALUES ($1,$2,'Qualification',0,20,FALSE,FALSE),($1,$2,'Proposal',1,60,FALSE,FALSE) " +
+      "RETURNING id,name",
+      [organizationId, pipelineId],
+    );
+    const qualificationStageId = stages.rows.find((row) => row.name === "Qualification")!.id as string;
+    const proposalStageId = stages.rows.find((row) => row.name === "Proposal")!.id as string;
+
+    const opportunityId = await createOpportunity(
+      organizationId, pipelineId, qualificationStageId, owner.id,
+      "E2E Opportunity Version Race " + suffix, 12500.5,
+    );
+    const activityOpportunityId = await createOpportunity(
+      organizationId, pipelineId, qualificationStageId, owner.id,
+      "E2E Activity Version Race " + suffix, 4500,
+    );
+
+    for (const id of [opportunityId, activityOpportunityId]) {
+      await database.query(
+        "INSERT INTO opportunity_team_members(organization_id,opportunity_id,user_id,team_role) " +
+        "VALUES ($1,$2,$3,'editor')",
+        [organizationId, id, editor.id],
+      );
+    }
+
+    const taskSubject = "E2E Complete commercial proposal " + suffix;
+    const activity = await database.query(
+      "INSERT INTO activities(organization_id,kind,subject,body,owner_user_id,created_by_user_id,opportunity_id) " +
+      "VALUES ($1,'task',$2,'Complete the proposal and attach pricing.',$3,$3,$4) RETURNING id",
+      [organizationId, taskSubject, owner.id, activityOpportunityId],
+    );
+
+    fixture = {
+      organizationId, pipelineId, qualificationStageId, proposalStageId,
+      opportunityId, activityOpportunityId, activityId: activity.rows[0].id as string,
+      taskSubject, owner, editor, candidate, password,
+    };
+  });
+
+  test.afterAll(async () => {
+    if (fixture?.organizationId) {
+      await database.query("DELETE FROM organizations WHERE id = $1", [fixture.organizationId]);
+      await database.query(
+        "DELETE FROM users WHERE id = ANY($1::uuid[])",
+        [[fixture.owner.id, fixture.editor.id, fixture.candidate.id]],
+      );
+    }
+    await database?.end();
+  });
+
+  async function signIn(page: Page, user: TestUser): Promise<void> {
+    await page.goto("/");
+    await page.getByLabel("Work email").fill(user.email);
+    await page.getByLabel("Password").fill(fixture.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Sales workspace" })).toBeVisible();
+  }
+
+  async function openOpportunity(page: Page, user: TestUser, opportunityId: string): Promise<void> {
+    await signIn(page, user);
+    await page.goto("/opportunities/" + opportunityId);
+    await expect(page.getByRole("heading", { name: /E2E .* Race/ })).toBeVisible();
+    await expect(page.getByLabel("Pipeline stage")).toBeVisible();
+  }
+
+  test("board opens a tenant-visible opportunity detail", async ({ page }) => {
+    await signIn(page, fixture.owner);
+    await page.goto("/opportunities");
+    await expect(page.getByRole("heading", { name: "Opportunity board" })).toBeVisible();
+    const opportunityLink = page.getByRole("link", { name: /E2E Opportunity Version Race/ });
+    await expect(opportunityLink).toBeVisible();
+    await opportunityLink.click();
+    await expect(page.getByText("Opportunity detail")).toBeVisible();
+    await expect(page.getByLabel("Pipeline stage")).toHaveValue(fixture.qualificationStageId);
+  });
+
+  test("a stale opportunity form reloads instead of overwriting a teammate's stage change", async ({ browser }) => {
+    const ownerContext = await browser.newContext();
+    const editorContext = await browser.newContext();
+    const ownerPage = await ownerContext.newPage();
+    const editorPage = await editorContext.newPage();
+
+    try {
+      await Promise.all([
+        openOpportunity(ownerPage, fixture.owner, fixture.opportunityId),
+        openOpportunity(editorPage, fixture.editor, fixture.opportunityId),
+      ]);
+
+      await expect(ownerPage.getByLabel("Pipeline stage")).toHaveValue(fixture.qualificationStageId);
+      await expect(editorPage.getByLabel("Pipeline stage")).toHaveValue(fixture.qualificationStageId);
+
+      await ownerPage.getByLabel("Pipeline stage").selectOption(fixture.proposalStageId);
+      await ownerPage.getByRole("button", { name: "Save changes" }).click();
+      await expect(ownerPage.getByRole("status")).toContainText("Opportunity saved");
+      await expect(ownerPage.getByLabel("Pipeline stage")).toHaveValue(fixture.proposalStageId);
+
+      await editorPage.getByLabel("Amount").fill("15000");
+      await editorPage.getByRole("button", { name: "Save changes" }).click();
+
+      await expect(editorPage.getByRole("status")).toContainText(
+        "Another user updated this opportunity first",
+      );
+      await expect(editorPage.getByLabel("Pipeline stage")).toHaveValue(fixture.proposalStageId);
+      await expect(editorPage.getByLabel("Amount")).toHaveValue("12500.5");
+
+      const stored = await database.query(
+        "SELECT stage_id, amount, version FROM opportunities WHERE id = $1 AND organization_id = $2",
+        [fixture.opportunityId, fixture.organizationId],
+      );
+      expect(stored.rows[0].stage_id).toBe(fixture.proposalStageId);
+      expect(Number(stored.rows[0].amount)).toBe(12500.5);
+      expect(stored.rows[0].version).toBe(2);
+    } finally {
+      await ownerContext.close();
+      await editorContext.close();
+    }
+  });
+
+  test("a stale task completion reloads the completed task instead of overwriting its version", async ({ browser }) => {
+    const ownerContext = await browser.newContext();
+    const editorContext = await browser.newContext();
+    const ownerPage = await ownerContext.newPage();
+    const editorPage = await editorContext.newPage();
+
+    try {
+      await Promise.all([
+        openOpportunity(ownerPage, fixture.owner, fixture.activityOpportunityId),
+        openOpportunity(editorPage, fixture.editor, fixture.activityOpportunityId),
+      ]);
+
+      const ownerTask = ownerPage.locator("article").filter({ hasText: fixture.taskSubject });
+      const editorTask = editorPage.locator("article").filter({ hasText: fixture.taskSubject });
+      await expect(ownerTask.getByRole("button", { name: "Mark complete" })).toBeVisible();
+      await expect(editorTask.getByRole("button", { name: "Mark complete" })).toBeVisible();
+
+      await ownerTask.getByRole("button", { name: "Mark complete" }).click();
+      await expect(ownerPage.getByRole("status")).toContainText("Task marked complete");
+      await expect(ownerTask.getByText("Completed")).toBeVisible();
+
+      await editorTask.getByRole("button", { name: "Mark complete" }).click();
+      await expect(editorPage.getByRole("status")).toContainText(
+        "This activity changed in another session",
+      );
+
+      const reloadedTask = editorPage.locator("article").filter({ hasText: fixture.taskSubject });
+      await expect(reloadedTask.getByText("Completed")).toBeVisible();
+      await expect(reloadedTask.getByRole("button", { name: "Reopen task" })).toBeVisible();
+
+      const stored = await database.query(
+        "SELECT completed_at, version FROM activities WHERE id = $1 AND organization_id = $2",
+        [fixture.activityId, fixture.organizationId],
+      );
+      expect(stored.rows[0].completed_at).not.toBeNull();
+      expect(stored.rows[0].version).toBe(2);
+    } finally {
+      await ownerContext.close();
+      await editorContext.close();
+    }
+  });
+
+  test("opportunity owner can add an active organization member as an editor", async ({ page }) => {
+    await openOpportunity(page, fixture.owner, fixture.opportunityId);
+
+    await page.getByPlaceholder("Search name or email").fill(fixture.candidate.email);
+    await page.getByRole("button", { name: "Search members" }).click();
+
+    const memberSelect = page.getByLabel("Member");
+    await expect(memberSelect).toBeVisible();
+    await expect(memberSelect.locator("option")).toHaveCount(1);
+    await memberSelect.selectOption(fixture.candidate.id);
+    await page.getByLabel("Access").selectOption("editor");
+    await page.getByRole("button", { name: "Add to team" }).click();
+
+    await expect(page.getByRole("status")).toContainText("was added to the opportunity");
+    await expect(page.getByText(fixture.candidate.fullName)).toBeVisible();
+
+    const stored = await database.query(
+      "SELECT team_role FROM opportunity_team_members " +
+      "WHERE organization_id = $1 AND opportunity_id = $2 AND user_id = $3",
+      [fixture.organizationId, fixture.opportunityId, fixture.candidate.id],
+    );
+    expect(stored.rows[0]?.team_role).toBe("editor");
+  });
+});
