@@ -271,7 +271,7 @@ test("import history retention is tenant-scoped, manager-controlled, and purges 
     .set("Cookie", managerCookie)
     .send({
       fileName: "retention-preview.csv",
-      csvText: "First,Last,Email\nPreview,Only,preview-" + suffix + "@example.test",
+      csvText: "First,Last,Email,Company\nPreview,Only,preview-" + suffix + "@example.test,Northwind",
       mapping,
       idempotencyKey: randomUUID(),
     });
@@ -282,7 +282,7 @@ test("import history retention is tenant-scoped, manager-controlled, and purges 
     .set("Cookie", managerCookie)
     .send({
       fileName: "retention-committed.csv",
-      csvText: "First,Last,Email\nCommitted,Lead,committed-" + suffix + "@example.test",
+      csvText: "First,Last,Email,Company\nCommitted,Lead,committed-" + suffix + "@example.test,Northwind",
       mapping,
       idempotencyKey: randomUUID(),
     });
