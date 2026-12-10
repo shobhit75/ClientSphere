@@ -13,6 +13,10 @@ All routes are mounted under `/api/v1/opportunities` and require an authenticate
 | GET | `/:opportunityId/team` | List team members |
 | POST | `/:opportunityId/team` | Add a team member or change their role |
 | DELETE | `/:opportunityId/team/:userId` | Remove a team member |
+| GET | `/:opportunityId/team/candidates` | Search active members eligible to join this opportunity |
+| GET | `/:opportunityId/activities` | Paginated user-facing activity timeline |
+| POST | `/:opportunityId/activities` | Log a task, call, email, meeting or note |
+| PATCH | `/activities/:activityId` | Update an activity or complete/reopen a task (requires `expectedVersion`) |
 
 There is intentionally no hard-delete route. Closing an opportunity is represented by a closed-won or closed-lost stage; retention and archive behavior should be designed separately so audit and activity history are not accidentally cascaded away.
 
@@ -128,3 +132,34 @@ The web client exposes an opportunity board at `/opportunities` and a detail rou
 - The detail page loads the record and its pipeline stages, supports edits to name, amount, currency, expected close date and stage, and sends only changed fields with `expectedVersion`. A conflict reloads the latest record and asks the user to review it before saving again.
 - The detail page displays team roles and allows the owner or a manager/admin to remove team members. Adding members through a searchable picker is pending a tenant-scoped active-member directory API; the existing backend team-add endpoint remains available to authorized API clients.
 - The audit log is not a substitute for a user-facing activity timeline. Calls, emails, meetings and tasks are not yet displayed as activities in this screen.
+
+
+## Opportunity activity timeline
+
+The activity table is extended by migration `0007_activity_timeline_integrity.sql` with:
+- `created_by_user_id`, backfilled from `owner_user_id`, with a same-organization membership foreign key.
+- `version` (positive integer) and `updated_at` for optimistic activity edits.
+- Indexes for opportunity timelines and open tasks by activity owner/due date.
+
+### Read and create
+
+- `GET /:opportunityId/activities?page=1&pageSize=30` returns activities newest-first with a maximum page size of 100.
+- The timeline is readable by CRM administrators, sales managers, the opportunity owner and any assigned team member (editor or collaborator).
+- `POST /:opportunityId/activities` accepts `kind` (`task`, `call`, `email`, `meeting`, `note`), `subject`, optional `body`, optional ISO-8601 `dueAt`, and optional `ownerUserId`.
+- Creating is allowed for managers/admins, the opportunity owner and team editors. Collaborators remain read-only.
+- The owner defaults to the current user. Only a manager/admin can assign an activity to a different active member of the same organization.
+- The API returns both `owner` and `createdBy`, plus `createdAt`, `updatedAt` and `version`.
+
+### Update and task completion
+
+- `PATCH /activities/:activityId` requires `expectedVersion`. Supported fields are `subject`, `body`, `dueAt`, manager-only `ownerUserId`, and task-only `completed`.
+- Updates are allowed to a manager/admin, an opportunity owner/editor, or the activity's owner/creator when that person still has access to the opportunity.
+- Only a task can be completed or reopened. Calls, emails, meetings and notes cannot be marked as completed through this field.
+- A stale version returns HTTP 409 with `ACTIVITY_VERSION_CONFLICT`; clients reload rather than retrying a stale payload.
+- Activity create/update operations write an `audit_events` row in the same transaction. The activity timeline is user-facing CRM activity; it is distinct from the audit log.
+
+### Team candidate search
+
+- `GET /:opportunityId/team/candidates?search=...&limit=20` returns active organization members who are not the owner and are not already assigned.
+- Only CRM administrators, sales managers and the opportunity owner may search candidates. A team editor/collaborator cannot enumerate the organization directory.
+- Search is scoped by the current session organization; users from other organizations are never returned.
