@@ -187,8 +187,7 @@ export default function OpportunityDetailPage() {
     }
   }
 
-  async function searchTeamCandidates(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function loadTeamCandidates() {
     if (!opportunity || !canManageTeam) return;
     setTeamSearching(true);
     setError("");
@@ -205,6 +204,11 @@ export default function OpportunityDetailPage() {
     }
   }
 
+  async function searchTeamCandidates(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await loadTeamCandidates();
+  }
+
   async function addTeamMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!opportunity || !canManageTeam || !teamCandidateId || teamAdding) return;
@@ -219,7 +223,7 @@ export default function OpportunityDetailPage() {
       const added = teamCandidates.find((candidate) => candidate.id === teamCandidateId);
       setTeamCandidateId("");
       await loadOpportunity();
-      await searchTeamCandidates(new Event("submit") as unknown as FormEvent<HTMLFormElement>);
+      await loadTeamCandidates();
       setNotice((added?.fullName || "Team member") + " was added to the opportunity.");
     } catch (value) {
       setError(value instanceof Error ? value.message : "The team member could not be added.");
