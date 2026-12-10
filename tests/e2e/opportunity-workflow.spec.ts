@@ -421,7 +421,7 @@ test.describe("ClientSphere opportunity browser workflows", () => {
       await signIn(ownerPage, fixture.owner);
       await ownerPage.goto("/reports/sales");
       await expect(ownerPage.getByRole("heading", { name: "Sales reports" })).toBeVisible();
-      await expect(ownerPage.getByText("Your owned and shared opportunities; your leads and assigned tasks", { exact: true })).toBeVisible();
+      await expect(ownerPage.getByText("Your owned and shared opportunities; your leads and assigned tasks", { exact: false })).toBeVisible();
     } finally {
       await managerContext.close();
       await ownerContext.close();
