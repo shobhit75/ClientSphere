@@ -91,5 +91,6 @@ npm run e2e
 - Two users editing one opportunity: a stage change wins, a stale field update is rejected, and the stale page reloads without overwriting the saved amount.
 - Two users completing the same task: the stale activity version is rejected and the latest completed state reloads.
 - Searching active organization members and adding one as an opportunity editor.
+- Opening lead and contact profile routes, creating a type-specific activity on each, and checking the stored lead/contact associations.
 
 CI installs Chromium and runs `npm run e2e` after the API and web production builds. On local failures, Playwright retains screenshots and traces under `test-results/`.
