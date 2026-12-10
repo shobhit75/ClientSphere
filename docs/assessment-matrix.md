@@ -10,7 +10,7 @@ The handbook defines 15 required assessments and 1,500 total points. Statuses be
 | 04 | CRM access control | Organization/team roles, ownership, sharing, field rules and audit | **Foundation implemented:** organization memberships, server-side role resolution, owner-aware lead/contact edits, persisted revocable sessions, organization-scoped opportunity visibility, owner/editor/collaborator permissions and manager/owner-controlled team membership. Broader field-level permissions remain |
 | 05 | Python lead processing | CSV import, normalization, duplicate candidates, explainable scoring | **In progress:** PR #11 adds strict batch input, deterministic rules-v1 scoring, seven factor explanations, unknown-source baseline behavior, and non-actionable handling for converted/unqualified leads. Exact-head CI passed 9/9 Python tests. Deterministic normalization and duplicate-candidate generation remain |
 | 06 | FastAPI sales intelligence | Conversion, velocity, forecast and lead-priority analytics | **In progress:** token-protected pipeline summary plus stateless, deterministic explainable lead scoring. PR #11 accepts no tenant IDs, names or raw email addresses. Exact-head CI passed 9/9 Python tests. Historical conversion calibration and further forecast/velocity analytics remain |
-| 07 | Workflow automation engine | Triggers, conditions, actions, delays, retries, history, loop guard | Pending |
+| 07 | Workflow automation engine | Triggers, conditions, actions, delays, retries, history, loop guard | **In progress (PR #13 candidate):** tenant-scoped lead-created and lead-status-changed triggers; bounded condition evaluation; allowlisted task-creation and lead-status actions; durable PostgreSQL event/execution queue; delayed scheduling; five-attempt exponential backoff; execution history; worker leases with SKIP LOCKED; ancestry/depth loop protection. API, browser and retry verification pending. Email/calendar and additional activity/opportunity triggers remain out of scope for this first slice. |
 | 08 | CRM external integrations | Email/calendar sandbox, telephony and lead capture | Pending; no live third-party connection claimed |
 | 09 | Docker CRM stack | UI, API, intelligence, PostgreSQL, Redis and workers | **Foundation implemented:** Compose services, health checks for dependencies, secret externalization and Compose config validation in CI. Full container runtime and worker service verification remain |
 | 10 | Git collaboration | Branches, PR review, protected branches, owners and migrations | CI workflow committed; branch protection, CODEOWNERS and review rules pending |
@@ -29,6 +29,18 @@ The handbook defines 15 required assessments and 1,500 total points. Statuses be
 - Expired previews cannot be committed or re-opened with their row data. Committed results remain available as historical summaries.
 - Added integration coverage for role checks, tenant isolation, invalid policy values, expired previews, row-data deletion and imported-lead preservation.
 - Cleanup is currently manager-triggered; automatic scheduled execution is not claimed.
+
+
+## Workflow automation delivery (PR #13 candidate)
+
+- Added manager-controlled, tenant-scoped automation definitions with optimistic version checks.
+- Supported triggers in this delivery: lead.created and lead.status_changed. Events from standard lead creation, lead status updates and CSV import commits enter the durable queue in the same transaction as their source change.
+- Supported conditions: status equals/not-equals, source equals/not-equals/contains, and company-presence equals/not-equals. Conditions are combined with AND logic and are limited to eight per rule.
+- Supported actions: create a task assigned to the lead owner, or set the lead status. No arbitrary SQL, external HTTP, email, shell or model-generated tool actions are accepted.
+- Delays are persisted as run_after timestamps. A database worker polls due executions, coordinates concurrent API replicas with row locks and SKIP LOCKED, and recovers stale worker leases.
+- Failed executions retry with capped exponential backoff and a maximum of five attempts. Execution history records status, attempts, last error and result.
+- Status-changing actions propagate an ancestry path. A rule already present in the path is not scheduled again, and the maximum chain depth is five.
+- This is the first CRM automation slice, not the full assessment: contact/opportunity/activity triggers, richer boolean condition groups, external integrations, human approvals and a dedicated worker container remain future work.
 
 ## Cross-assessment AI and agentic evidence
 
