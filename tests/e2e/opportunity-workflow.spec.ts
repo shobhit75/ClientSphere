@@ -15,7 +15,10 @@ type TestFixture = {
   pipelineId: string;
   qualificationStageId: string;
   proposalStageId: string;
+  closedWonStageId: string;
+  closedLostStageId: string;
   opportunityId: string;
+  lifecycleOpportunityId: string;
   activityOpportunityId: string;
   activityId: string;
   taskSubject: string;
@@ -26,6 +29,7 @@ type TestFixture = {
   contactName: string;
   contactActivitySubject: string;
   owner: TestUser;
+  manager: TestUser;
   editor: TestUser;
   candidate: TestUser;
   password: string;
@@ -36,7 +40,7 @@ let fixture: TestFixture;
 
 async function createUser(
   organizationId: string,
-  role: "sales_rep",
+  role: "sales_rep" | "sales_manager",
   fullName: string,
   email: string,
   passwordHash: string,
@@ -91,6 +95,10 @@ test.describe("ClientSphere opportunity browser workflows", () => {
       organizationId, "sales_rep", "E2E Opportunity Owner",
       "e2e-owner-" + suffix + "@example.test", passwordHash,
     );
+    const manager = await createUser(
+      organizationId, "sales_manager", "E2E Opportunity Manager",
+      "e2e-manager-" + suffix + "@example.test", passwordHash,
+    );
     const editor = await createUser(
       organizationId, "sales_rep", "E2E Opportunity Editor",
       "e2e-editor-" + suffix + "@example.test", passwordHash,
@@ -107,12 +115,15 @@ test.describe("ClientSphere opportunity browser workflows", () => {
     const pipelineId = pipeline.rows[0].id as string;
     const stages = await database.query(
       "INSERT INTO pipeline_stages(organization_id,pipeline_id,name,position,probability,is_closed_won,is_closed_lost) " +
-      "VALUES ($1,$2,'Qualification',0,20,FALSE,FALSE),($1,$2,'Proposal',1,60,FALSE,FALSE) " +
+      "VALUES ($1,$2,'Qualification',0,20,FALSE,FALSE),($1,$2,'Proposal',1,60,FALSE,FALSE), " +
+      "($1,$2,'Closed Won',2,100,TRUE,FALSE),($1,$2,'Closed Lost',3,0,FALSE,TRUE) " +
       "RETURNING id,name",
       [organizationId, pipelineId],
     );
     const qualificationStageId = stages.rows.find((row) => row.name === "Qualification")!.id as string;
     const proposalStageId = stages.rows.find((row) => row.name === "Proposal")!.id as string;
+    const closedWonStageId = stages.rows.find((row) => row.name === "Closed Won")!.id as string;
+    const closedLostStageId = stages.rows.find((row) => row.name === "Closed Lost")!.id as string;
 
     const opportunityId = await createOpportunity(
       organizationId, pipelineId, qualificationStageId, owner.id,
@@ -121,6 +132,10 @@ test.describe("ClientSphere opportunity browser workflows", () => {
     const activityOpportunityId = await createOpportunity(
       organizationId, pipelineId, qualificationStageId, owner.id,
       "E2E Activity Version Race " + suffix, 4500,
+    );
+    const lifecycleOpportunityId = await createOpportunity(
+      organizationId, pipelineId, qualificationStageId, owner.id,
+      "E2E Opportunity Lifecycle Race " + suffix, 9800,
     );
 
     for (const id of [opportunityId, activityOpportunityId]) {
@@ -153,12 +168,13 @@ test.describe("ClientSphere opportunity browser workflows", () => {
 
     fixture = {
       organizationId, pipelineId, qualificationStageId, proposalStageId,
-      opportunityId, activityOpportunityId, activityId: activity.rows[0].id as string,
+      closedWonStageId, closedLostStageId,
+      opportunityId, lifecycleOpportunityId, activityOpportunityId, activityId: activity.rows[0].id as string,
       taskSubject, leadId: lead.rows[0].id as string, leadName,
       leadActivitySubject: "E2E Lead activity " + suffix,
       contactId: contact.rows[0].id as string, contactName,
       contactActivitySubject: "E2E Contact activity " + suffix,
-      owner, editor, candidate, password,
+      owner, manager, editor, candidate, password,
     };
   });
 
@@ -167,7 +183,7 @@ test.describe("ClientSphere opportunity browser workflows", () => {
       await database.query("DELETE FROM organizations WHERE id = $1", [fixture.organizationId]);
       await database.query(
         "DELETE FROM users WHERE id = ANY($1::uuid[])",
-        [[fixture.owner.id, fixture.editor.id, fixture.candidate.id]],
+        [[fixture.owner.id, fixture.manager.id, fixture.editor.id, fixture.candidate.id]],
       );
     }
     await database?.end();
@@ -311,6 +327,77 @@ test.describe("ClientSphere opportunity browser workflows", () => {
     expect(saved.rows).toHaveLength(2);
     expect(saved.rows.find((row) => row.lead_id)?.kind).toBe("email");
     expect(saved.rows.find((row) => row.contact_id)?.kind).toBe("call");
+  });
+
+  test("manager can close won/lost and is the only role that can reopen a closed opportunity", async ({ browser }) => {
+    const managerContext = await browser.newContext();
+    const ownerContext = await browser.newContext();
+    const managerPage = await managerContext.newPage();
+    const ownerPage = await ownerContext.newPage();
+
+    try {
+      await openOpportunity(managerPage, fixture.manager, fixture.lifecycleOpportunityId);
+      await managerPage.getByLabel("Pipeline stage").selectOption(fixture.closedWonStageId);
+      await managerPage.getByRole("button", { name: "Save changes" }).click();
+      await expect(managerPage.getByRole("status")).toContainText("Opportunity saved");
+      await expect(managerPage.getByText("Closed won", { exact: true })).toBeVisible();
+
+      const won = await database.query(
+        "SELECT stage_id, version FROM opportunities WHERE id = $1 AND organization_id = $2",
+        [fixture.lifecycleOpportunityId, fixture.organizationId],
+      );
+      expect(won.rows[0].stage_id).toBe(fixture.closedWonStageId);
+      expect(won.rows[0].version).toBe(2);
+
+      await signIn(ownerPage, fixture.owner);
+      await ownerPage.goto("/opportunities/" + fixture.lifecycleOpportunityId);
+      await expect(ownerPage.getByText("Closed won", { exact: true })).toBeVisible();
+      await expect(ownerPage.getByRole("option", { name: "Qualification", exact: true })).toBeDisabled();
+      await expect(ownerPage.getByRole("option", { name: /Closed Lost/ })).toBeDisabled();
+
+      const deniedWonReopen = await ownerPage.context().request.patch(
+        "http://localhost:4000/api/v1/opportunities/" + fixture.lifecycleOpportunityId,
+        { data: { expectedVersion: 2, stageId: fixture.qualificationStageId } },
+      );
+      expect(deniedWonReopen.status()).toBe(403);
+      expect((await deniedWonReopen.json()).error.code).toBe("REOPEN_FORBIDDEN");
+
+      await managerPage.getByLabel("Pipeline stage").selectOption(fixture.qualificationStageId);
+      await managerPage.getByRole("button", { name: "Save changes" }).click();
+      await expect(managerPage.getByRole("status")).toContainText("Opportunity saved");
+      await expect(managerPage.getByText("Open", { exact: true })).toBeVisible();
+
+      const reopened = await database.query(
+        "SELECT stage_id, version FROM opportunities WHERE id = $1 AND organization_id = $2",
+        [fixture.lifecycleOpportunityId, fixture.organizationId],
+      );
+      expect(reopened.rows[0].stage_id).toBe(fixture.qualificationStageId);
+      expect(reopened.rows[0].version).toBe(3);
+
+      await managerPage.getByLabel("Pipeline stage").selectOption(fixture.closedLostStageId);
+      await managerPage.getByRole("button", { name: "Save changes" }).click();
+      await expect(managerPage.getByRole("status")).toContainText("Opportunity saved");
+      await expect(managerPage.getByText("Closed lost", { exact: true })).toBeVisible();
+
+      await ownerPage.reload();
+      await expect(ownerPage.getByText("Closed lost", { exact: true })).toBeVisible();
+      const deniedLostReopen = await ownerPage.context().request.patch(
+        "http://localhost:4000/api/v1/opportunities/" + fixture.lifecycleOpportunityId,
+        { data: { expectedVersion: 4, stageId: fixture.qualificationStageId } },
+      );
+      expect(deniedLostReopen.status()).toBe(403);
+      expect((await deniedLostReopen.json()).error.code).toBe("REOPEN_FORBIDDEN");
+
+      const lost = await database.query(
+        "SELECT stage_id, version FROM opportunities WHERE id = $1 AND organization_id = $2",
+        [fixture.lifecycleOpportunityId, fixture.organizationId],
+      );
+      expect(lost.rows[0].stage_id).toBe(fixture.closedLostStageId);
+      expect(lost.rows[0].version).toBe(4);
+    } finally {
+      await managerContext.close();
+      await ownerContext.close();
+    }
   });
 
   test("opportunity owner can add an active organization member as an editor", async ({ page }) => {
