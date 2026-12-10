@@ -76,3 +76,11 @@ Frontend branch verification:
 - Updated the declared web dependencies to Next.js 15.5.29 and React/React DOM 19.0.7. Next.js documents 15.5.29 as its patched 15.x release for the November 3, 2026 security release; React's January 26, 2026 update lists patched React Server Component packages beginning at 19.0.4 for the 19.0 line.
 - References: [Next.js November 2026 Security Release](https://nextjs.org/blog/november-2026-security-release), [React Server Components security update](https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components), [Next.js support policy](https://nextjs.org/support-policy).
 - This is a targeted direct-dependency patch, not a claim that every transitive npm advisory is resolved. The successful CI install still reports 3 npm advisories (1 moderate, 2 high); their package-level details are not yet triaged. A lockfile and recurring full dependency-audit gate are still outstanding.
+
+
+## Opportunity activities and team-directory API delivery
+- Migration 0007 adds creator attribution, optimistic activity versions, updated timestamps and indexes for opportunity history/open tasks.
+- The opportunity activity API supports tenant-scoped read/create/update for tasks, calls, emails, meetings and notes. Task completion/reopening is versioned; activity changes emit audit events.
+- Opportunity team candidate search is scoped to active members of the current organization and only available to the opportunity owner or CRM managers/admins. Current owner/team members are excluded.
+- The opportunity detail page now displays the user-facing timeline, lets owners/editors/managers log activities, supports task completion, and includes team candidate search plus collaborator/editor assignment.
+- CI verification for the activity API, updated frontend and dependency patch is pending on this branch. Do not mark complete until the new run succeeds.
