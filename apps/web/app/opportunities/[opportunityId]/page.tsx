@@ -57,28 +57,16 @@ export default function OpportunityDetailPage() {
 
   const loadOpportunity = useCallback(async () => {
     if (!opportunityId) return;
-    const [result, pipelineResult] = await Promise.all([
-      api<{ data: Opportunity }>("/opportunities/" + opportunityId),
-      api<PipelineDetail>("/pipelines/placeholder").catch(() => null),
-    ]);
+    const result = await api<{ data: Opportunity }>("/opportunities/" + opportunityId);
     const record = result.data;
-    const pipeline = pipelineResult;
+    const pipelineResult = await api<PipelineDetail>("/pipelines/" + record.pipeline.id);
     setOpportunity(record);
     setName(record.name);
     setAmount(String(record.amount));
     setCurrency(record.currency);
     setExpectedCloseDate(dateValue(record.expectedCloseDate));
     setStageId(record.stage.id);
-    if (pipeline?.data?.stages) setStages(pipeline.data.stages);
-    else {
-      const currentStage: Stage = {
-        id: record.stage.id, name: record.stage.name, position: 0,
-        probability: record.stage.probability,
-        isClosedWon: record.stage.isClosedWon, isClosedLost: record.stage.isClosedLost,
-        isActive: true,
-      };
-      setStages([currentStage]);
-    }
+    setStages(pipelineResult.data.stages);
   }, [opportunityId]);
 
   useEffect(() => {
