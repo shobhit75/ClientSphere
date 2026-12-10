@@ -93,6 +93,7 @@ npm run e2e
 - Searching active organization members and adding one as an opportunity editor.
 - Opening lead and contact profile routes, creating a type-specific activity on each, and checking the stored lead/contact associations.
 - Closing an opportunity as won, verifying representative reopen is rejected, reopening as a manager, and closing it as lost while checking the database version.
+- Loading the sales report as a manager and representative, confirming role-appropriate scope and changing the reporting window.
 
 CI installs Chromium and runs `npm run e2e` after the API and web production builds. On local failures, Playwright retains screenshots and traces under `test-results/`.
 
@@ -104,3 +105,14 @@ Sign in to ClientSphere and open `/imports/leads` (also linked from the CRM work
 The API accepts a maximum of 512 KiB, 5,000 data rows and 50 columns. CSV parsing supports quoted commas, doubled quotes and embedded line breaks. The preview stores only mapped lead fields, validation errors and duplicate candidates; the uploaded CSV text itself is not persisted. Exact normalized-email duplicates already in the organization or earlier in the same file are shown and skipped. Records are never silently merged.
 
 Only valid, non-duplicate rows are inserted. The commit runs in one database transaction, writes a lead audit event per inserted lead and an import-job audit event, and uses a locked job state so repeating the commit returns the original result without creating leads twice. The preview endpoint also uses a client idempotency key to make retried requests safe.
+
+
+## Sales reports
+
+Open `/reports/sales` from the CRM workspace. The dashboard displays open pipeline value by currency, probability-weighted pipeline by currency, opportunity stage distribution, closed-deal win rate, the current status mix of leads created in the selected window, and task completion among tasks created in that window.
+
+The API endpoint is `GET /api/v1/reports/sales?range=30d`; supported windows are `7d`, `30d`, `90d` and `365d`. Managers and CRM admins see the organization. Sales representatives see opportunities they own or are shared on, their own leads, and tasks assigned to them. All totals are tenant-scoped.
+
+Metric definitions matter: win rate is an all-time snapshot of currently closed deals; lead status is the current state of a lead cohort created during the selected window; task completion is the current state of tasks created during that window. Stage distribution is not presented as historical stage conversion. Monetary values remain separated by currency.
+
+API tests cover tenant and role visibility, mixed currencies, pipeline outcomes, lead/task cohorts and invalid windows. The Playwright suite also checks manager and representative report access. Run `npm test -w @clientsphere/api`, `npm run build -w @clientsphere/api`, `npm run typecheck -w @clientsphere/web`, `npm run build -w @clientsphere/web` and `npm run e2e` to verify the full branch.
