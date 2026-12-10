@@ -266,7 +266,7 @@ test.describe("ClientSphere opportunity browser workflows", () => {
     await page.getByPlaceholder("Search name or email").fill(fixture.candidate.email);
     await page.getByRole("button", { name: "Search members" }).click();
 
-    const memberSelect = page.getByLabel("Member", { exact: true });
+    const memberSelect = page.getByLabel("Team member to add");
     await expect(memberSelect).toBeVisible();
     await expect(memberSelect.locator("option")).toHaveCount(1);
     await memberSelect.selectOption(fixture.candidate.id);
