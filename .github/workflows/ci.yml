@@ -39,6 +39,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Report dependency advisory details
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e 'const report = require("/tmp/npm-audit.json"); for (const [name, item] of Object.entries(report.vulnerabilities || {})) { const via = item.via.map((entry) => typeof entry === "string" ? entry : entry.title + " (" + entry.url + ")"); console.log(JSON.stringify({ name, severity: item.severity, direct: item.isDirect, range: item.range, fixAvailable: item.fixAvailable, via })); }'
       - run: npm run db:migrate
       - run: npm test -w @clientsphere/api
       - run: npm run build -w @clientsphere/api
