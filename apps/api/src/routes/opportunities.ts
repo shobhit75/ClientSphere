@@ -369,11 +369,6 @@ opportunitiesRouter.patch("/:opportunityId", salesRoles, async (request, respons
     response.status(403).json({ error: { code: "OWNER_CHANGE_FORBIDDEN", message: "Only CRM administrators and sales managers can reassign opportunity owners." } });
     return;
   }
-  if (value.pipelineId && value.pipelineId !== undefined && auth.role === "sales_rep") {
-    response.status(403).json({ error: { code: "PIPELINE_CHANGE_FORBIDDEN", message: "Only CRM administrators and sales managers can move opportunities between pipelines." } });
-    return;
-  }
-
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -394,6 +389,11 @@ opportunitiesRouter.patch("/:opportunityId", salesRoles, async (request, respons
       return;
     }
     const current = currentResult.rows[0];
+    if (value.pipelineId && value.pipelineId !== current.pipeline_id && auth.role === "sales_rep") {
+      await client.query("ROLLBACK");
+      response.status(403).json({ error: { code: "PIPELINE_CHANGE_FORBIDDEN", message: "Only CRM administrators and sales managers can move opportunities between pipelines." } });
+      return;
+    }
     if (current.version !== value.expectedVersion) {
       await client.query("ROLLBACK");
       response.status(409).json({
