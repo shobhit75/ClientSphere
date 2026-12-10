@@ -96,10 +96,6 @@ before(async () => {
     "INSERT INTO opportunity_team_members(organization_id,opportunity_id,user_id,team_role) VALUES ($1,$2,$3,'editor')",
     [orgA, opportunityId, users.editor.id],
   );
-  await pool.query(
-    "INSERT INTO opportunity_team_members(organization_id,opportunity_id,user_id,team_role) VALUES ($1,$2,$3,'collaborator')",
-    [orgA, opportunityId, users.collaborator.id],
-  );
 });
 
 after(async () => {
@@ -121,12 +117,12 @@ test("opportunity activity timeline requires a session and honors opportunity vi
   assert.deepEqual(owner.body.data, []);
   assert.equal(owner.body.meta.total, 0);
 
-  const collaborator = await request(app).get("/api/v1/opportunities/" + opportunityId + "/activities")
-    .set("Cookie", users.collaborator.cookie);
-  assert.equal(collaborator.status, 200);
+  const editor = await request(app).get("/api/v1/opportunities/" + opportunityId + "/activities")
+    .set("Cookie", users.editor.cookie);
+  assert.equal(editor.status, 200);
 
   const unrelated = await request(app).get("/api/v1/opportunities/" + opportunityId + "/activities")
-    .set("Cookie", users.foreign.cookie);
+    .set("Cookie", users.collaborator.cookie);
   assert.equal(unrelated.status, 404);
 
   const crossTenant = await request(app).get("/api/v1/opportunities/" + foreignOpportunityId + "/activities")
