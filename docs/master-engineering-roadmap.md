@@ -361,31 +361,29 @@ Tenant-safe CRM foundation
         v
 Pipelines + opportunities + activities
         |
-        +--------------------+
-        |                    |
-        v                    v
-Customer 360            Import/data quality
-        |                    |
-        v                    v
-Service desk          Analytics + BI
-        |                    |
-        +----------+---------+
-                   |
-                   v
-          Events + workflow engine
-                   |
-          +--------+---------+
-          |                  |
-          v                  v
-      Integrations      AI retrieval/actions
-          |                  |
-          +--------+---------+
-                   |
+        +--------------------------+
+        |                          |
+        v                          v
+Customer 360 + service       Core workflow/event engine
+operations                   (starts from CRM events)
+        |                          |
+        +-------------+------------+
+                      |
+                      v
+             Integrations + approvals
+                      |
+                      v
+          Import/data quality + analytics
+                      |
+                      v
+             Governed AI / retrieval
+                      |
+                      v
           Mobile field companion
-                   |
-                   v
-       Security, cloud, observability,
-       backup/restore and incident drills
+          (stable APIs + conflict rules)
+
+Cross-cutting throughout: tenant security, automated tests,
+CI/CD, observability, backups, rollback and incident drills.
 ~~~
 
 AI retrieval depends on stable tenant permissions, document lifecycle and audit controls. Mobile offline writes depend on stable API contracts and conflict semantics. Production deployment depends on health checks, secrets, migration discipline, backups and rollback.
@@ -436,7 +434,7 @@ Do not start by implementing AI, mobile and three external platforms simultaneou
 - Add negative tests for cross-tenant pipeline IDs, a stage from the wrong pipeline, inactive stages and unauthorized roles.
 - Keep opportunity mutation work after the pipeline/stage contract is stable.
 
-**Acceptance test:** an authenticated user can list only their organization's pipelines; cannot create or assign an opportunity stage from another organization or a different pipeline; invalid requests return the documented error contract; and integration tests prove no partial database changes occur.
+**Acceptance test:** an authenticated user can list and manage only their organization's pipelines and stages; API tests reject cross-tenant pipeline/stage reads and writes; and a database-level constraint rejects a stage-to-pipeline relationship when the stage does not belong to that pipeline and organization, even when the API is bypassed. Opportunity-stage assignment through opportunity mutations is verified in the next slice.
 
 ## 9. Portfolio presentation package
 
