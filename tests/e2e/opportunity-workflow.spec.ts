@@ -138,16 +138,16 @@ test.describe("ClientSphere opportunity browser workflows", () => {
       [organizationId, taskSubject, owner.id, activityOpportunityId],
     );
 
-    const leadName = "E2E Lead Profile " + suffix;
+    const leadName = "E2E Lead Profile";
     const lead = await database.query(
       "INSERT INTO leads(organization_id,first_name,last_name,email,normalized_email,company_name,source,owner_user_id,created_by_user_id) " +
-      "VALUES ($1,'Lead','Profile',$2,$2,'Northwind','browser-e2e',$3,$3) RETURNING id",
+      "VALUES ($1,'E2E Lead','Profile',$2,$2,'Northwind','browser-e2e',$3,$3) RETURNING id",
       [organizationId, "e2e-lead-" + suffix + "@example.test", owner.id],
     );
-    const contactName = "E2E Contact Profile " + suffix;
+    const contactName = "E2E Contact Profile";
     const contact = await database.query(
       "INSERT INTO contacts(organization_id,first_name,last_name,email,job_title,owner_user_id) " +
-      "VALUES ($1,'Contact','Profile',$2,'Director',$3) RETURNING id",
+      "VALUES ($1,'E2E Contact','Profile',$2,'Director',$3) RETURNING id",
       [organizationId, "e2e-contact-" + suffix + "@example.test", owner.id],
     );
 
