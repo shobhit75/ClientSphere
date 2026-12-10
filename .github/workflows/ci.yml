@@ -12,8 +12,6 @@ permissions:
 jobs:
   node:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     services:
       postgres:
         image: postgres:16
@@ -40,17 +38,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - name: Commit generated npm lockfile on same-repository feature branches
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/')
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(deps): update lockfile for browser tests"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
+      - run: npm ci
       - name: Report dependency advisory details
         run: |
           npm audit --json > /tmp/npm-audit.json || true
