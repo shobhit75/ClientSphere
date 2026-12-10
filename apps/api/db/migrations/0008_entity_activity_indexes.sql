@@ -1,4 +1,4 @@
--- Index lead/contact timelines for tenant-safe keyset-stable pagination and kind filters.
+-- Index tenant-scoped lead/contact timelines for paginated reads and kind filters.
 CREATE INDEX activities_org_lead_created_idx
   ON activities (organization_id, lead_id, created_at DESC, id DESC)
   WHERE lead_id IS NOT NULL;
