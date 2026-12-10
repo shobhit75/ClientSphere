@@ -26,7 +26,7 @@ app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
 app.use(express.json({
   limit: "1mb",
   verify: (request, _response, buffer) => {
-    request.rawBody = Buffer.from(buffer);
+    (request as import("express").Request).rawBody = Buffer.from(buffer);
   },
 }));
 app.use(pinoHttp({ redact: ["req.headers.authorization", "req.headers.cookie", "req.headers.x-integration-key", "req.headers.x-webhook-signature"] }));
