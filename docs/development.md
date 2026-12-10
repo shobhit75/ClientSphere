@@ -94,3 +94,12 @@ npm run e2e
 - Opening lead and contact profile routes, creating a type-specific activity on each, and checking the stored lead/contact associations.
 
 CI installs Chromium and runs `npm run e2e` after the API and web production builds. On local failures, Playwright retains screenshots and traces under `test-results/`.
+
+
+## CSV lead imports
+
+Sign in to ClientSphere and open `/imports/leads` (also linked from the CRM workspace). Choose a CSV file, confirm the suggested first-name/last-name and optional email/company/job-title/source column mappings, then preview the import before committing.
+
+The API accepts a maximum of 512 KiB, 5,000 data rows and 50 columns. CSV parsing supports quoted commas, doubled quotes and embedded line breaks. The preview stores only mapped lead fields, validation errors and duplicate candidates; the uploaded CSV text itself is not persisted. Exact normalized-email duplicates already in the organization or earlier in the same file are shown and skipped. Records are never silently merged.
+
+Only valid, non-duplicate rows are inserted. The commit runs in one database transaction, writes a lead audit event per inserted lead and an import-job audit event, and uses a locked job state so repeating the commit returns the original result without creating leads twice. The preview endpoint also uses a client idempotency key to make retried requests safe.

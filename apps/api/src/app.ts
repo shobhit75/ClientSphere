@@ -13,6 +13,7 @@ import { pipelinesRouter } from "./routes/pipelines";
 import { opportunitiesRouter } from "./routes/opportunities";
 import { opportunityActivitiesRouter } from "./routes/opportunity-activities";
 import { contactActivitiesRouter, entityActivityUpdatesRouter, leadActivitiesRouter } from "./routes/entity-activities";
+import { leadImportsRouter } from "./routes/lead-imports";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -40,9 +41,14 @@ app.use("/api/v1/pipelines", pipelinesRouter);
 app.use("/api/v1/opportunities", opportunitiesRouter);
 app.use("/api/v1/opportunities", opportunityActivitiesRouter);
 app.use("/api/v1/activities", entityActivityUpdatesRouter);
+app.use("/api/v1/lead-imports", leadImportsRouter);
 app.use((_request, response) => response.status(404).json({ error: { code: "NOT_FOUND", message: "The requested resource was not found." } }));
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
+  if ((error as { type?: string }).type === "entity.too.large") {
+    response.status(413).json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The request body exceeds the configured 1 MiB limit." } });
+    return;
+  }
   if (error instanceof ZodError) {
     response.status(400).json({ error: { code: "VALIDATION_ERROR", message: "The request did not pass validation." } });
     return;

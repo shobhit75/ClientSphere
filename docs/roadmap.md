@@ -35,18 +35,18 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: data import and lead-processing workflow
+## Next concrete milestone: opportunity lifecycle and CRM reporting
 
-1. Build CSV upload, schema mapping, preview, row-level validation and a transactional import commit path.
-2. Add duplicate-candidate review using normalized email and explainable match signals; do not silently merge customer records.
-3. Add a durable import job record and idempotent retry behavior before introducing a background worker.
-4. Extend browser E2E coverage to import preview/commit, opportunity creation and closed-won/closed-lost manager journeys.
+1. Extend browser E2E coverage to opportunity creation, manager close-won/close-lost transitions and manager-only reopening.
+2. Add sales dashboards for pipeline value, stage conversion and activity completion using organization-scoped API queries.
+3. Extend the Python lead-processing service with explainable normalization/scoring that complements (rather than replaces) deterministic CSV validation.
+4. Add import history/retry controls and retention policy after operational usage requirements are defined.
 5. Continue security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
 
 ## Remaining assessment milestones
 
-- Complete Assessment 01 with import wizard and sales dashboards; lead/contact and opportunity timelines are implemented but still need broader browser/accessibility coverage.
-- Complete Assessment 02 with imports and automation APIs; pipelines, opportunities and lead/contact/opportunity activities are implemented.
+- Complete Assessment 01 with sales dashboards and broader browser/accessibility coverage; CSV import preview, validation, duplicate review and commit are implemented on PR #8.
+- Complete Assessment 02 with automation APIs; CRM entity CRUD, pipeline/opportunity workflows, activities and lead-import APIs are implemented on PR #8.
 - Complete Assessment 03 with custom fields, stronger deduplication, concurrent edits and full audit coverage.
 - Complete Assessment 04 with team sharing, field restrictions and audit access controls.
 - Build Python CSV lead processing, normalization, candidate detection and explainable scoring.
@@ -104,3 +104,12 @@ Frontend branch verification:
 - Added a shared optimistic-version update route for lead/contact activities, including task completion/reopening, activity owner/creator updates and transactional audit events. Opportunity updates retain their separate team-aware permission path.
 - Added lead and contact profile pages with a shared activity timeline UI, type filtering, pagination, subject/body editing and task completion/reopening. Directory entries link to their detail pages.
 - Added API integration tests and a production-browser test for creating a lead email activity and a contact call activity. Verification passed on [GitHub Actions run 48582455122](https://github.com/shobhit75/ClientSphere/actions/runs/48582455122), on the exact PR head SHA: migration 0008, 30/30 API tests, API build, web typecheck/production build, 5/5 Playwright Chromium tests, Python tests and the npm audit gate (0 vulnerabilities). No production deployment is implied.
+
+
+## Lead CSV import delivery (PR #8)
+- Migration 0009 adds tenant-scoped import jobs, staged mapped rows, preview counts, import status and imported-lead references.
+- The API parses bounded CSV content, maps columns explicitly, validates required names/email/lengths, detects exact normalized-email duplicates against existing leads and earlier rows in the file, and persists a reviewable preview.
+- Commit is transactional and safe to repeat: a locked job status returns the stored result after the first commit; database uniqueness handles duplicate leads inserted concurrently between preview and commit.
+- Each new lead and the import job receive audit events. The original CSV text and unmapped columns are not stored.
+- The web page `/imports/leads` supports file selection, suggested/confirmed column mapping, preview counts, paginated row review and committing valid rows.
+- Added integration and production-browser tests for quoted CSV parsing, validation, exact-email duplicate detection, tenant boundaries, idempotency, audit, and preview-to-commit UI behavior. PR #8 CI verification is pending; no production deployment is implied.
