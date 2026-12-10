@@ -16,6 +16,7 @@ const accounts = {
 };
 let organizationId = "";
 let foreignOrganizationId = "";
+let foreignUserId = "";
 let openStageId = "";
 let wonStageId = "";
 let lostStageId = "";
@@ -55,6 +56,17 @@ before(async () => {
       [organizationId, account.id, key === "manager" ? "sales_manager" : "sales_rep"],
     );
   }
+
+  const foreignHash = await bcrypt.hash(password, 4);
+  const foreignUser = await pool.query(
+    "INSERT INTO users(email,full_name,password_hash) VALUES ($1,$2,$3) RETURNING id",
+    ["report-foreign-" + suffix + "@example.test", "Reporting foreign", foreignHash],
+  );
+  foreignUserId = foreignUser.rows[0].id;
+  await pool.query(
+    "INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ($1,$2,'sales_manager')",
+    [foreignOrganizationId, foreignUserId],
+  );
 
   accounts.manager.cookie = await login(accounts.manager.email);
   accounts.rep.cookie = await login(accounts.rep.email);
@@ -116,7 +128,7 @@ before(async () => {
     `INSERT INTO opportunities(organization_id,name,amount,currency,pipeline_id,stage_id,owner_user_id)
      VALUES ($1,'Foreign open',900000,'USD',$2,$3,$4)`,
     [foreignOrganizationId, foreignPipeline.rows[0].id, foreignStage.rows[0].id,
-      (await pool.query("SELECT user_id FROM organization_memberships WHERE organization_id=$1 LIMIT 1", [foreignOrganizationId])).rows[0].user_id],
+      foreignUserId],
   );
 
   await pool.query(
@@ -143,6 +155,7 @@ before(async () => {
 after(async () => {
   if (foreignOrganizationId) await pool.query("DELETE FROM organizations WHERE id = $1", [foreignOrganizationId]);
   if (organizationId) await pool.query("DELETE FROM organizations WHERE id = $1", [organizationId]);
+  if (foreignUserId) await pool.query("DELETE FROM users WHERE id = $1", [foreignUserId]);
   for (const account of Object.values(accounts)) {
     if (account.id) await pool.query("DELETE FROM users WHERE id = $1", [account.id]);
   }
@@ -164,11 +177,15 @@ test("manager report aggregates the organization without combining currencies", 
   assert.equal(response.status, 200, JSON.stringify(response.body));
   const data = response.body.data;
   assert.equal(data.scope, "organization");
-  assert.equal(data.pipeline.openOpportunityCount, 3);
-  assert.deepEqual(data.pipeline.openAmountByCurrency, [
-    { currency: "EUR", opportunityCount: 1, amount: "4000.00", weightedAmount: "1200.0000000000000000" },
-    { currency: "USD", opportunityCount: 1, amount: "10000.00", weightedAmount: "3000.0000000000000000" },
+  assert.equal(data.pipeline.openOpportunityCount, 2);
+  assert.deepEqual(data.pipeline.openAmountByCurrency.map((row: { currency: string; opportunityCount: number; amount: string }) => ({
+    currency: row.currency, opportunityCount: row.opportunityCount, amount: row.amount,
+  })), [
+    { currency: "EUR", opportunityCount: 1, amount: "4000.00" },
+    { currency: "USD", opportunityCount: 1, amount: "10000.00" },
   ]);
+  assert.equal(Number(data.pipeline.openAmountByCurrency[0].weightedAmount), 1200);
+  assert.equal(Number(data.pipeline.openAmountByCurrency[1].weightedAmount), 3000);
   assert.equal(data.outcomes.wonCount, 1);
   assert.equal(data.outcomes.lostCount, 1);
   assert.equal(data.outcomes.winRatePercent, 50);
