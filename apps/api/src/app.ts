@@ -14,6 +14,7 @@ import { opportunitiesRouter } from "./routes/opportunities";
 import { opportunityActivitiesRouter } from "./routes/opportunity-activities";
 import { contactActivitiesRouter, entityActivityUpdatesRouter, leadActivitiesRouter } from "./routes/entity-activities";
 import { leadImportsRouter } from "./routes/lead-imports";
+import { reportsRouter } from "./routes/reports";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -42,6 +43,7 @@ app.use("/api/v1/opportunities", opportunitiesRouter);
 app.use("/api/v1/opportunities", opportunityActivitiesRouter);
 app.use("/api/v1/activities", entityActivityUpdatesRouter);
 app.use("/api/v1/lead-imports", leadImportsRouter);
+app.use("/api/v1/reports", reportsRouter);
 app.use((_request, response) => response.status(404).json({ error: { code: "NOT_FOUND", message: "The requested resource was not found." } }));
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {

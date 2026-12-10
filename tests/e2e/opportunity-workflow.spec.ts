@@ -400,6 +400,34 @@ test.describe("ClientSphere opportunity browser workflows", () => {
     }
   });
 
+  test("sales reports render manager and representative scopes and a selectable date window", async ({ browser }) => {
+    const managerContext = await browser.newContext();
+    const ownerContext = await browser.newContext();
+    const managerPage = await managerContext.newPage();
+    const ownerPage = await ownerContext.newPage();
+
+    try {
+      await signIn(managerPage, fixture.manager);
+      await managerPage.goto("/reports/sales");
+      await expect(managerPage.getByRole("heading", { name: "Sales reports" })).toBeVisible();
+      await expect(managerPage.getByText("Organization-wide report", { exact: false })).toBeVisible();
+      await expect(managerPage.getByText("Open opportunities", { exact: true })).toBeVisible();
+      await expect(managerPage.getByText("Closed-deal win rate", { exact: true })).toBeVisible();
+      await expect(managerPage.getByRole("heading", { name: "Pipeline stage distribution" })).toBeVisible();
+      await expect(managerPage.getByRole("heading", { name: "Task follow-through" })).toBeVisible();
+      await managerPage.getByLabel("Reporting window").selectOption("90d");
+      await expect(managerPage.getByText(/Last 90 days for lead and task cohorts/)).toBeVisible();
+
+      await signIn(ownerPage, fixture.owner);
+      await ownerPage.goto("/reports/sales");
+      await expect(ownerPage.getByRole("heading", { name: "Sales reports" })).toBeVisible();
+      await expect(ownerPage.getByText("Your owned and shared opportunities; your leads and assigned tasks", { exact: false })).toBeVisible();
+    } finally {
+      await managerContext.close();
+      await ownerContext.close();
+    }
+  });
+
   test("opportunity owner can add an active organization member as an editor", async ({ page }) => {
     await openOpportunity(page, fixture.owner, fixture.opportunityId);
 
