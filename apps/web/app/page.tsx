@@ -206,6 +206,7 @@ export default function HomePage() {
           <a href="/opportunities" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Opportunities</a>
           <a href="/reports/sales" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Sales reports</a>
           <a href="/automations" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Workflow automation</a>
+          <a href="/integrations" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Integrations</a>
         </nav>
 
         {view === "leads" && (

@@ -11,7 +11,7 @@ The handbook defines 15 required assessments and 1,500 total points. Statuses be
 | 05 | Python lead processing | CSV import, normalization, duplicate candidates, explainable scoring | **In progress:** PR #11 adds strict batch input, deterministic rules-v1 scoring, seven factor explanations, unknown-source baseline behavior, and non-actionable handling for converted/unqualified leads. Exact-head CI passed 9/9 Python tests. Deterministic normalization and duplicate-candidate generation remain |
 | 06 | FastAPI sales intelligence | Conversion, velocity, forecast and lead-priority analytics | **In progress:** token-protected pipeline summary plus stateless, deterministic explainable lead scoring. PR #11 accepts no tenant IDs, names or raw email addresses. Exact-head CI passed 9/9 Python tests. Historical conversion calibration and further forecast/velocity analytics remain |
 | 07 | Workflow automation engine | Triggers, conditions, actions, delays, retries, history, loop guard | **In progress (PR #13 candidate):** tenant-scoped lead-created and lead-status-changed triggers; bounded condition evaluation; allowlisted task-creation and lead-status actions; durable PostgreSQL event/execution queue; delayed scheduling; five-attempt exponential backoff; execution history; worker leases with SKIP LOCKED; ancestry/depth loop protection. API, browser and retry verification pending. Email/calendar and additional activity/opportunity triggers remain out of scope for this first slice. |
-| 08 | CRM external integrations | Email/calendar sandbox, telephony and lead capture | Pending; no live third-party connection claimed |
+| 08 | CRM external integrations | Email/calendar sandbox, telephony and lead capture | **First integration slice implemented (PR #14):** tenant-scoped lead capture and telephony webhooks; hashed one-time keys; provider-event replay protection; timestamped HMAC-SHA256 verification over raw JSON bytes with five-minute skew limit; audit events and automation event emission; email/calendar sandbox outbox; authenticated integrations UI for webhook management, one-time key display and sandbox delivery history. Vendor OAuth/API adapters and real delivery remain out of scope. |
 | 09 | Docker CRM stack | UI, API, intelligence, PostgreSQL, Redis and workers | **Foundation implemented:** Compose services, health checks for dependencies, secret externalization and Compose config validation in CI. Full container runtime and worker service verification remain |
 | 10 | Git collaboration | Branches, PR review, protected branches, owners and migrations | CI workflow committed; branch protection, CODEOWNERS and review rules pending |
 | 11 | CRM CI/CD | Quality checks, tests, scans, image, staging and rollback | **CI green (run 48576494844):** locked npm install, 0 npm audit vulnerabilities, Compose validation, API tests/build, Next typecheck/production build, Playwright Chromium E2E and Python tests. Image publishing, staging and rollback remain |
@@ -47,3 +47,24 @@ The handbook defines 15 required assessments and 1,500 total points. Statuses be
 The handbook also requires AI/agentic evidence across relevant assessment areas: provider abstraction, prompt/version management, embeddings and tenant-aware retrieval, authorization and prompt-injection tests, deterministic evaluation, bounded agent state, tool allowlists, human approval, cost/latency monitoring and incident recovery. A basic chat UI alone does not meet those requirements.
 
 Every assessment needs code evidence, tests, documentation and a demonstration. A feature is not complete only because a route or UI placeholder exists.
+
+
+## External integration sandbox delivery (PR #14 candidate)
+
+- Added migration 0013 for tenant-owned webhook registrations, idempotent inbound event receipts and a durable email/calendar outbox.
+- Manager/admin endpoints create lead-capture or telephony webhook credentials. The random key is shown once; only its SHA-256 hash is persisted. The API logger redacts the key header.
+- Inbound requests require both an integration key and stable provider event ID. Replayed provider IDs return the stored result without creating a second lead or call activity.
+- Lead-capture events create organization-owned leads, normalize the email for duplicate detection, record audit metadata and enqueue the existing lead-created automation event. Duplicate email submissions are recorded as ignored rather than silently merged.
+- Telephony call.completed events create a call activity against a lead in the same organization. Foreign-tenant or unknown lead IDs are rejected.
+- Email and calendar requests are validated and enqueued with organization-scoped idempotency keys. The worker writes a sandbox receipt and audit record; it never sends email or calendar invitations.
+- CI evidence will be added only after the exact branch-head workflow completes.
+
+## Signed webhook verification and integrations UI (PR #14 follow-up)
+
+- Captures exact inbound JSON bytes before Express parses the request body.
+- Verifies `X-Webhook-Signature: sha256=<hex>` using HMAC-SHA256 over `<unix-seconds>.<raw-body>` and the one-time integration key.
+- Rejects signatures outside a five-minute clock-skew window and compares digest bytes using a constant-time comparison.
+- Adds invalid-signature and stale-timestamp API assertions.
+- Adds authenticated `/integrations` page for endpoint creation, enable/disable, one-time key display/signing instructions, email/calendar sandbox queueing and tenant-scoped delivery history.
+- Adds browser workflow for creating a webhook and successfully queuing a sandbox email delivery.
+- No production email/calendar provider is connected. No third-party vendor credentials or deployment are claimed.

@@ -17,13 +17,19 @@ import { contactActivitiesRouter, entityActivityUpdatesRouter, leadActivitiesRou
 import { leadImportsRouter } from "./routes/lead-imports";
 import { reportsRouter } from "./routes/reports";
 import { automationsRouter } from "./routes/automations";
+import { integrationInboundRouter, integrationsRouter } from "./routes/integrations";
 
 export const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
-app.use(express.json({ limit: "1mb" }));
-app.use(pinoHttp({ redact: ["req.headers.authorization", "req.headers.cookie"] }));
+app.use(express.json({
+  limit: "1mb",
+  verify: (request, _response, buffer) => {
+    (request as import("express").Request).rawBody = Buffer.from(buffer);
+  },
+}));
+app.use(pinoHttp({ redact: ["req.headers.authorization", "req.headers.cookie", "req.headers.x-integration-key", "req.headers.x-webhook-signature"] }));
 
 app.get("/health/live", (_request, response) => response.json({ status: "ok" }));
 app.get("/health/ready", async (_request, response) => {
@@ -48,6 +54,8 @@ app.use("/api/v1/activities", entityActivityUpdatesRouter);
 app.use("/api/v1/lead-imports", leadImportsRouter);
 app.use("/api/v1/reports", reportsRouter);
 app.use("/api/v1/automations", automationsRouter);
+app.use("/api/v1/integrations", integrationInboundRouter);
+app.use("/api/v1/integrations", integrationsRouter);
 app.use((_request, response) => response.status(404).json({ error: { code: "NOT_FOUND", message: "The requested resource was not found." } }));
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
