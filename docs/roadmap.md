@@ -35,13 +35,12 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: CRM reporting and sales intelligence
+## Next concrete milestone: explainable lead intelligence
 
-1. Add sales dashboards for pipeline value, stage conversion, win/loss rate and activity completion using organization-scoped API queries.
-2. Extend the Python lead-processing service with explainable normalization/scoring that complements (rather than replaces) deterministic CSV validation.
-3. Add import-history and retention controls after operational usage requirements are defined.
-4. Add accessibility coverage and deeper workflow security scenarios for the CRM browser suite.
-5. Continue security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
+1. Extend the Python lead-processing service with explainable normalization/scoring that complements (rather than replaces) deterministic CSV validation.
+2. Add import-history and retention controls after operational usage requirements are defined.
+3. Add accessibility coverage and deeper workflow security scenarios for the CRM browser suite.
+4. Continue security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
 
 ## Remaining assessment milestones
 
@@ -120,3 +119,12 @@ Frontend branch verification:
 - Added a browser workflow that closes the opportunity as won, verifies a representative cannot reopen it (including the `REOPEN_FORBIDDEN` API response), confirms the UI disables unavailable stages, reopens it as a manager, and then closes it as lost.
 - The test asserts the persisted stage IDs and optimistic version sequence (1 → 2 → 3 → 4), not only the UI labels.
 - The existing API integration suite tests the corresponding close/reopen transition rules and stale-version semantics. Verification passed on [GitHub Actions run 48596274907](https://github.com/shobhit75/ClientSphere/actions/runs/48596274907) at the documented PR head: 34/34 API tests, 7/7 Playwright Chromium tests (including this lifecycle workflow), production builds, Python tests and npm audit (0 vulnerabilities). No production deployment is implied.
+
+
+## Sales reporting delivery (PR #10 candidate)
+- Added authenticated `GET /api/v1/reports/sales` with validated 7/30/90/365-day windows and authorization derived from the active session.
+- Managers/admins receive organization aggregates; representatives receive owned/shared opportunities, owned leads and assigned tasks. All queries are organization-scoped.
+- Open pipeline value and probability-weighted value are grouped by currency. No unsupported cross-currency total is calculated.
+- Added current pipeline stage distribution, all-time current closed-deal win rate, selected-window lead-status cohorts and task-completion cohorts. The response and UI state each metric's measurement basis rather than presenting current-state data as historical transitions.
+- Added a Sales reports page and workspace navigation. Added API integration and production-browser tests for role scope, mixed currency and report navigation.
+- Verification status: implementation committed on `feature/crm-sales-reporting`; CI results are pending and will be recorded only after the exact branch head completes the workflow. No deployment is implied.
