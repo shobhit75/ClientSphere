@@ -9,6 +9,7 @@ import { authRouter } from "./routes/auth";
 import { leadsRouter } from "./routes/leads";
 import { companiesRouter } from "./routes/companies";
 import { contactsRouter } from "./routes/contacts";
+import { pipelinesRouter } from "./routes/pipelines";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -30,6 +31,7 @@ app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/leads", leadsRouter);
 app.use("/api/v1/companies", companiesRouter);
 app.use("/api/v1/contacts", contactsRouter);
+app.use("/api/v1/pipelines", pipelinesRouter);
 app.use((_request, response) => response.status(404).json({ error: { code: "NOT_FOUND", message: "The requested resource was not found." } }));
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
