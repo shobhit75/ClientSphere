@@ -65,3 +65,31 @@ cd services/intelligence && pytest -q
 ~~~
 
 API integration tests require a migrated PostgreSQL database and use DATABASE_URL.
+
+
+## Browser end-to-end tests (Playwright)
+
+The browser suite runs against the production API and Next.js servers, not mocked routes. It uses an isolated organization and disposable users created directly in the test database, then deletes that organization during test cleanup.
+
+Prerequisites:
+- A migrated PostgreSQL database available through `DATABASE_URL`.
+- A valid test `JWT_SECRET` with at least 32 characters.
+- JavaScript dependencies installed with `npm ci`.
+
+Run the full local browser suite after building both applications:
+
+~~~bash
+npm run db:migrate
+npm run build -w @clientsphere/api
+npm run build -w @clientsphere/web
+npx playwright install chromium
+npm run e2e
+~~~
+
+`playwright.config.ts` starts `apps/api` and `apps/web` using their production start commands and waits for API readiness and the web route before executing tests. The browser suite currently covers:
+- Opening a tenant-visible opportunity from the Kanban board.
+- Two users editing one opportunity: a stage change wins, a stale field update is rejected, and the stale page reloads without overwriting the saved amount.
+- Two users completing the same task: the stale activity version is rejected and the latest completed state reloads.
+- Searching active organization members and adding one as an opportunity editor.
+
+CI installs Chromium and runs `npm run e2e` after the API and web production builds. On local failures, Playwright retains screenshots and traces under `test-results/`.
