@@ -1,6 +1,7 @@
 import os
 from fastapi import Depends, FastAPI, Header, HTTPException
-from .schemas import SalesSummaryRequest, SalesSummaryResponse
+from .schemas import LeadScoringRequest, LeadScoringResponse, SalesSummaryRequest, SalesSummaryResponse
+from .scoring import score_lead
 
 app = FastAPI(title="ClientSphere Sales Intelligence", version="0.1.0")
 
@@ -14,6 +15,24 @@ def require_internal_token(x_internal_service_token: str | None = Header(default
 @app.get("/health/live")
 def live() -> dict[str, str]:
     return {"status": "ok"}
+
+@app.post(
+    "/v1/leads/score",
+    response_model=LeadScoringResponse,
+    dependencies=[Depends(require_internal_token)],
+)
+def score_leads(payload: LeadScoringRequest) -> LeadScoringResponse:
+    return LeadScoringResponse(
+        method="deterministic_rules",
+        scoring_version="rules-v1",
+        limitations=[
+            "This score is a deterministic prioritization heuristic, not a trained or statistically calibrated prediction.",
+            "The score supports human review and must not be used as an automatic decision about a person.",
+            "Activity, source and recency signals reflect the CRM facts supplied at scoring time.",
+        ],
+        results=[score_lead(lead) for lead in payload.leads],
+    )
+
 
 @app.post("/v1/sales/summary", response_model=SalesSummaryResponse, dependencies=[Depends(require_internal_token)])
 def sales_summary(payload: SalesSummaryRequest) -> SalesSummaryResponse:
