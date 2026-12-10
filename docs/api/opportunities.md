@@ -117,3 +117,14 @@ Only the opportunity owner, a CRM admin or a sales manager can add, change or re
 | 422 | `STAGE_PIPELINE_MISMATCH` | Stage exists in the organization but belongs to another pipeline |
 
 All create, field update, stage transition and team membership mutations write an audit event in the same database transaction as the business change.
+
+
+## Web workflow
+
+The web client exposes an opportunity board at `/opportunities` and a detail route at `/opportunities/:opportunityId`.
+
+- The board loads active pipelines, stages and tenant-visible opportunities. It supports pagination in batches of 100, drag-and-drop between stages, and an accessible stage selector on every card.
+- Stage changes include the record's current `version` as `expectedVersion`. The web API client preserves the HTTP status and server error code. On `OPPORTUNITY_VERSION_CONFLICT`, the board reloads rather than automatically replaying the stale stage change.
+- The detail page loads the record and its pipeline stages, supports edits to name, amount, currency, expected close date and stage, and sends only changed fields with `expectedVersion`. A conflict reloads the latest record and asks the user to review it before saving again.
+- The detail page displays team roles and allows the owner or a manager/admin to remove team members. Adding members through a searchable picker is pending a tenant-scoped active-member directory API; the existing backend team-add endpoint remains available to authorized API clients.
+- The audit log is not a substitute for a user-facing activity timeline. Calls, emails, meetings and tasks are not yet displayed as activities in this screen.
