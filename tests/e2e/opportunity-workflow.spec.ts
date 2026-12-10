@@ -304,6 +304,38 @@ test.describe("ClientSphere opportunity browser workflows", () => {
 
     await page.goto("/leads/" + fixture.leadId);
     await expect(page.getByRole("heading", { name: fixture.leadName })).toBeVisible();
+    await page.route("**/api/v1/leads/" + fixture.leadId + "/score", async (route) => {
+      expect(route.request().postDataJSON()).toEqual({});
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: {
+            leadId: fixture.leadId,
+            score: 88,
+            band: "high",
+            actionable: true,
+            scoringVersion: "rules-v1",
+            method: "deterministic_rules",
+            limitations: ["Tested UI response: deterministic heuristic, not a calibrated prediction."],
+            factors: [{
+              key: "source",
+              label: "Acquisition source",
+              points: 30,
+              maximumPoints: 30,
+              reason: "Referral source contributes 30 of 30 points.",
+            }],
+          },
+        }),
+      });
+    });
+    await page.getByRole("button", { name: "Calculate lead score" }).click();
+    await expect(page.getByRole("heading", { name: "Lead score: 88/100" })).toBeVisible();
+    await expect(page.getByText("high", { exact: true })).toBeVisible();
+    await expect(page.getByText("Acquisition source", { exact: true })).toBeVisible();
+    await expect(page.getByText("Referral source contributes 30 of 30 points.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/deterministic heuristic, not a calibrated prediction/)).toBeVisible();
+
     await expect(page.getByRole("heading", { name: "Activity timeline" })).toBeVisible();
     await page.getByLabel("Activity type").selectOption("email");
     await page.getByLabel("Subject").first().fill(fixture.leadActivitySubject);
