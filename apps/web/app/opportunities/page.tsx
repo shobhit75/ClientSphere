@@ -172,7 +172,7 @@ export default function OpportunityBoardPage() {
     }
   }
 
-  function handleDrop(event: DragEvent<HTMLDivElement>, stage: Stage) {
+  function handleDrop(event: DragEvent<HTMLElement>, stage: Stage) {
     event.preventDefault();
     const id = event.dataTransfer.getData("text/opportunity-id");
     const opportunity = opportunities.find((item) => item.id === id);
