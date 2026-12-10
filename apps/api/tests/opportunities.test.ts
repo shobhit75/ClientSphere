@@ -194,11 +194,11 @@ test("manager creates an opportunity with active tenant-owned relationships and 
 });
 
 test("creation rejects cross-tenant relationships, mismatched pipeline stages, inactive stages and closed initial stages", async () => {
-  const foreignPipeline = await createOpportunity(users.manager.cookie, {
+  const foreignPipelineResult = await createOpportunity(users.manager.cookie, {
     pipelineId: foreignPipeline,
     stageId: foreignStage,
   });
-  assert.equal(foreignPipeline.status, 404);
+  assert.equal(foreignPipelineResult.status, 404);
 
   const foreignStageResult = await createOpportunity(users.manager.cookie, {
     pipelineId: pipelineA,
