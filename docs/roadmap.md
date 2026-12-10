@@ -69,3 +69,10 @@ Frontend branch verification:
 - The UI currently supports removing team members for owners/managers, but adding members from a searchable picker awaits a tenant-scoped member-directory endpoint.
 - The activity panel explicitly reports that call/email/meeting/task timeline functionality is not yet implemented; audit rows are not mislabeled as CRM activity.
 - Confirm the latest branch CI run before treating this UI milestone as verified. No production deployment is implied by a green build.
+
+
+## Frontend dependency security baseline
+- CI initially reported the web app on Next.js 15.3.3 and React 19.0.0. The web app is on the App Router, so the React Server Components advisories are relevant to its framework dependency chain.
+- Updated the declared web dependencies to Next.js 15.5.29 and React/React DOM 19.0.7. Next.js documents 15.5.29 as its patched 15.x release for the November 3, 2026 security release; React's January 26, 2026 update lists patched React Server Component packages beginning at 19.0.4 for the 19.0 line.
+- References: [Next.js November 2026 Security Release](https://nextjs.org/blog/november-2026-security-release), [React Server Components security update](https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components), [Next.js support policy](https://nextjs.org/support-policy).
+- This is a targeted direct-dependency patch, not a claim that every transitive npm advisory is resolved. A lockfile and recurring full dependency-audit gate are still outstanding.
