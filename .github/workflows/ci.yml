@@ -43,6 +43,14 @@ jobs:
         run: |
           npm audit --json > /tmp/npm-audit.json || true
           node -e 'const report = require("/tmp/npm-audit.json"); for (const [name, item] of Object.entries(report.vulnerabilities || {})) { const via = item.via.map((entry) => typeof entry === "string" ? entry : entry.title + " (" + entry.url + ")"); console.log(JSON.stringify({ name, severity: item.severity, direct: item.isDirect, range: item.range, fixAvailable: item.fixAvailable, via })); }'
+      - name: Publish generated npm lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: clientsphere-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
+      - run: npm ci
       - run: npm run db:migrate
       - run: npm test -w @clientsphere/api
       - run: npm run build -w @clientsphere/api
