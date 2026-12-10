@@ -203,29 +203,39 @@ opportunitiesRouter.post("/", salesRoles, async (request, response, next) => {
       return;
     }
 
+    const pipeline = await client.query(
+      "SELECT id, is_active FROM pipelines WHERE organization_id = $1 AND id = $2 FOR SHARE",
+      [auth.organizationId, value.pipelineId],
+    );
+    if (!pipeline.rowCount) {
+      await client.query("ROLLBACK");
+      response.status(404).json({ error: { code: "PIPELINE_NOT_FOUND", message: "The selected pipeline was not found in this organization." } });
+      return;
+    }
+    if (!pipeline.rows[0].is_active) {
+      await client.query("ROLLBACK");
+      response.status(409).json({ error: { code: "PIPELINE_OR_STAGE_INACTIVE", message: "New opportunities require an active pipeline and stage." } });
+      return;
+    }
+
     const stage = await client.query(
-      `SELECT s.id, s.is_closed_won, s.is_closed_lost, s.is_active,
-              p.id AS pipeline_id, p.is_active AS pipeline_is_active
-       FROM pipeline_stages s
-       JOIN pipelines p ON p.id = s.pipeline_id AND p.organization_id = s.organization_id
-       WHERE s.organization_id = $1 AND s.pipeline_id = $2 AND s.id = $3
-       FOR SHARE OF s, p`,
-      [auth.organizationId, value.pipelineId, value.stageId],
+      `SELECT id, pipeline_id, is_closed_won, is_closed_lost, is_active
+       FROM pipeline_stages
+       WHERE organization_id = $1 AND id = $2
+       FOR SHARE`,
+      [auth.organizationId, value.stageId],
     );
     if (!stage.rowCount) {
       await client.query("ROLLBACK");
-      const existingStage = await client.query(
-        "SELECT pipeline_id FROM pipeline_stages WHERE organization_id = $1 AND id = $2",
-        [auth.organizationId, value.stageId],
-      );
-      response.status(existingStage.rowCount ? 422 : 404).json({
-        error: existingStage.rowCount
-          ? { code: "STAGE_PIPELINE_MISMATCH", message: "The selected stage does not belong to the selected pipeline." }
-          : { code: "STAGE_NOT_FOUND", message: "The selected stage was not found in this organization." },
-      });
+      response.status(404).json({ error: { code: "STAGE_NOT_FOUND", message: "The selected stage was not found in this organization." } });
       return;
     }
-    if (!stage.rows[0].pipeline_is_active || !stage.rows[0].is_active) {
+    if (stage.rows[0].pipeline_id !== value.pipelineId) {
+      await client.query("ROLLBACK");
+      response.status(422).json({ error: { code: "STAGE_PIPELINE_MISMATCH", message: "The selected stage does not belong to the selected pipeline." } });
+      return;
+    }
+    if (!stage.rows[0].is_active) {
       await client.query("ROLLBACK");
       response.status(409).json({ error: { code: "PIPELINE_OR_STAGE_INACTIVE", message: "New opportunities require an active pipeline and stage." } });
       return;
@@ -410,7 +420,7 @@ opportunitiesRouter.patch("/:opportunityId", salesRoles, async (request, respons
 
     if (pipelineId !== current.pipeline_id || stageId !== current.stage_id) {
       const pipeline = await client.query(
-        "SELECT id, is_active FROM pipelines WHERE id = $1 AND organization_id = $2",
+        "SELECT id, is_active FROM pipelines WHERE id = $1 AND organization_id = $2 FOR SHARE",
         [pipelineId, auth.organizationId],
       );
       if (!pipeline.rowCount) {
@@ -423,7 +433,8 @@ opportunitiesRouter.patch("/:opportunityId", salesRoles, async (request, respons
                 p.is_active AS pipeline_is_active
          FROM pipeline_stages s
          JOIN pipelines p ON p.id = s.pipeline_id AND p.organization_id = s.organization_id
-         WHERE s.organization_id = $1 AND s.id = $2`,
+         WHERE s.organization_id = $1 AND s.id = $2
+         FOR SHARE OF s, p`,
         [auth.organizationId, stageId],
       );
       if (!stage.rowCount) {
