@@ -130,8 +130,8 @@ The web client exposes an opportunity board at `/opportunities` and a detail rou
 - The board loads active pipelines, stages and tenant-visible opportunities. It supports pagination in batches of 100, drag-and-drop between stages, and an accessible stage selector on every card.
 - Stage changes include the record's current `version` as `expectedVersion`. The web API client preserves the HTTP status and server error code. On `OPPORTUNITY_VERSION_CONFLICT`, the board reloads rather than automatically replaying the stale stage change.
 - The detail page loads the record and its pipeline stages, supports edits to name, amount, currency, expected close date and stage, and sends only changed fields with `expectedVersion`. A conflict reloads the latest record and asks the user to review it before saving again.
-- The detail page displays team roles and allows the owner or a manager/admin to remove team members. Adding members through a searchable picker is pending a tenant-scoped active-member directory API; the existing backend team-add endpoint remains available to authorized API clients.
-- The audit log is not a substitute for a user-facing activity timeline. Calls, emails, meetings and tasks are not yet displayed as activities in this screen.
+- The detail page displays team roles, allows the owner or a manager/admin to manage team members through the searchable active-member picker, and shows a user-facing timeline for tasks, calls, emails, meetings and notes.
+- Lead and contact activity APIs and their profile-page timelines are documented separately in [docs/api/entity-activities.md](entity-activities.md). The audit log remains distinct from user-facing CRM activity.
 
 
 ## Opportunity activity timeline
