@@ -4,7 +4,6 @@ import { pool } from "../db/pool";
 import { canEditLead, requireAuth, requireRoles } from "../middleware/auth";
 
 export const leadScoringRouter = Router();
-leadScoringRouter.use(requireAuth);
 
 const scoringResponseSchema = z.object({
   method: z.literal("deterministic_rules"),
@@ -28,7 +27,7 @@ const scoringResponseSchema = z.object({
 
 const uuid = z.string().uuid();
 
-leadScoringRouter.post("/:leadId/score", requireRoles("crm_admin", "sales_manager", "sales_rep"), async (request, response, next) => {
+leadScoringRouter.post("/:leadId/score", requireAuth, requireRoles("crm_admin", "sales_manager", "sales_rep"), async (request, response, next) => {
   if (!z.object({}).strict().safeParse(request.body ?? {}).success) {
     response.status(400).json({
       error: { code: "SCORING_INPUT_FORBIDDEN", message: "Scoring signals are derived from CRM records; do not submit feature values." },
