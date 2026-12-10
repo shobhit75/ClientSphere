@@ -104,12 +104,11 @@ leadsRouter.post("/:leadId/score", requireRoles("crm_admin", "sales_manager", "s
 
   const auth = request.auth!;
   try {
-    // Select only from the authenticated tenant. PII never leaves PostgreSQL;
-    // Python receives booleans and aggregate activity counts, not email/name.
+    // Select only from the authenticated tenant. PII never leaves PostgreSQL.
+    // Python receives booleans and aggregate counts, not email addresses/names.
     const selected = await pool.query(
-      `SELECT l.id, l.source, l.status, l.owner_user_id,
-              l.updated_at::text AS updated_at,
-              (l.email IS NOT NULL AND l.email ~* '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+ async (request, response, next) => {
+      "SELECT l.id, l.source, l.status, l.owner_user_id, l.updated_at::text AS updated_at, " +
+      "(l.email IS NOT NULL AND l.email ~* '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+ async (request, response, next) => {
   const parsed = leadInput.safeParse(request.body);
   if (!parsed.success) {
     response.status(400).json({ error: { code: "VALIDATION_ERROR", message: "Check the lead fields and try again.", details: parsed.error.flatten().fieldErrors } });
@@ -230,17 +229,13 @@ leadsRouter.delete("/:leadId", async (request, response, next) => {
     next(error);
   } finally { client.release(); }
 });
-) AS has_valid_email,
-              (NULLIF(btrim(l.company_name), '') IS NOT NULL) AS has_company,
-              (NULLIF(btrim(l.job_title), '') IS NOT NULL) AS has_job_title,
-              GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - l.created_at)) / 86400))::int AS age_days,
-              (SELECT COUNT(*)::int
-                 FROM activities a
-                WHERE a.organization_id = l.organization_id
-                  AND a.lead_id = l.id
-                  AND a.created_at >= now() - interval '30 days') AS activity_count_30d
-         FROM leads l
-        WHERE l.id = $1 AND l.organization_id = $2`,
+) AS has_valid_email, " +
+      "(NULLIF(btrim(l.company_name), '') IS NOT NULL) AS has_company, " +
+      "(NULLIF(btrim(l.job_title), '') IS NOT NULL) AS has_job_title, " +
+      "GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - l.created_at)) / 86400))::int AS age_days, " +
+      "(SELECT COUNT(*)::int FROM activities a WHERE a.organization_id = l.organization_id " +
+      "AND a.lead_id = l.id AND a.created_at >= now() - interval '30 days') AS activity_count_30d " +
+      "FROM leads l WHERE l.id = $1 AND l.organization_id = $2",
       [leadId.data, auth.organizationId],
     );
 
@@ -254,7 +249,7 @@ leadsRouter.delete("/:leadId", async (request, response, next) => {
       return;
     }
 
-    const serviceUrl = (process.env.INTELLIGENCE_SERVICE_URL || "http://localhost:8000").replace(/\\/+$/, "");
+    const serviceUrl = (process.env.INTELLIGENCE_SERVICE_URL || "http://localhost:8000").replace(/\/+$/, "");
     const serviceToken = process.env.INTELLIGENCE_SERVICE_TOKEN;
     if (!serviceToken) {
       response.status(503).json({ error: { code: "INTELLIGENCE_UNAVAILABLE", message: "Lead scoring is not configured." } });
@@ -301,8 +296,7 @@ leadsRouter.delete("/:leadId", async (request, response, next) => {
       return;
     }
 
-    // A changed lead must be rescored from the newer snapshot, not overwritten
-    // by a response calculated from stale source/status/profile fields.
+    // If editable lead fields changed during the service call, discard the stale result.
     const latest = await pool.query(
       "SELECT updated_at::text AS updated_at FROM leads WHERE id = $1 AND organization_id = $2",
       [lead.id, auth.organizationId],
