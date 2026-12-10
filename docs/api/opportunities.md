@@ -87,6 +87,8 @@ Supported roles:
 - `collaborator`: can read the opportunity and team, but cannot edit opportunity fields.
 - `editor`: can read and edit opportunity fields, but cannot manage team membership.
 
+The database also constrains stored team roles to `collaborator` or `editor`; unsupported role values are rejected even when SQL bypasses the API.
+
 Only the opportunity owner, a CRM admin or a sales manager can add, change or remove team members. Team users must be active members of the same organization. The owner is not separately listed as a team member.
 
 ## Authorization summary
