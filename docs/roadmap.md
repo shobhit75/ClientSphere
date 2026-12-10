@@ -24,7 +24,7 @@ Implemented in the baseline and this delivery branch:
 - Stage transitions are validated server-side; only managers/admins can reopen closed opportunities or move records between pipelines.
 - Migration 0005 introduces an optimistic concurrency version; migration 0006 adds owner/team access indexes and a database constraint for the supported team roles. Opportunity edits and team mutations increment it; stale PATCH requests return 409 rather than overwriting newer data.
 - Opportunity API contract and permission matrix: [docs/api/opportunities.md](api/opportunities.md).
-- Opportunity Kanban and detail UI have been added on the stacked frontend branch: active pipeline selector, stage columns, drag/drop plus an accessible stage selector, paginated opportunity cards, opportunity detail editing, owner/editor-aware read/write controls, and the opportunity team roster/removal controls. The UI uses optimistic versions and reloads the latest server state after a 409 instead of retrying a stale mutation. Frontend CI verification is pending for this branch.
+- Opportunity Kanban and detail UI have been added on the stacked frontend branch: active pipeline selector, stage columns, drag/drop plus an accessible stage selector, paginated opportunity cards, opportunity detail editing, owner/editor-aware read/write controls, and the opportunity team roster/removal controls. The UI uses optimistic versions and reloads the latest server state after a 409 instead of retrying a stale mutation. Frontend CI verification passed: [run 48568611276](https://github.com/shobhit75/ClientSphere/actions/runs/48568611276) completed successfully after the web type fix and dependency patch.
 - Docker Compose for PostgreSQL, Redis, API, web and intelligence; .dockerignore, local-only port binding and environment-based secrets.
 - CI for Compose config, Postgres migration, API integration tests, API TypeScript build, web typecheck/build and Python tests.
 
@@ -68,7 +68,7 @@ Frontend branch verification:
 - PR #4 adds the opportunity Kanban and detail workflow on top of PR #3. The branch uses the existing authenticated API client and cookie session; it does not create a second login/session flow.
 - The UI currently supports removing team members for owners/managers, but adding members from a searchable picker awaits a tenant-scoped member-directory endpoint.
 - The activity panel explicitly reports that call/email/meeting/task timeline functionality is not yet implemented; audit rows are not mislabeled as CRM activity.
-- Confirm the latest branch CI run before treating this UI milestone as verified. No production deployment is implied by a green build.
+- GitHub Actions run [48568611276](https://github.com/shobhit75/ClientSphere/actions/runs/48568611276) passed on the UI + dependency-patch code commit. It passed Compose validation, database migrations, API tests/build, web typecheck/production build and Python tests. The later change to this roadmap file is documentation-only. No production deployment or browser E2E certification is implied by a green build.
 
 
 ## Frontend dependency security baseline
