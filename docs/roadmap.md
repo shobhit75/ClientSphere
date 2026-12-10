@@ -24,6 +24,7 @@ Implemented in the baseline and this delivery branch:
 - Stage transitions are validated server-side; only managers/admins can reopen closed opportunities or move records between pipelines.
 - Migration 0005 introduces an optimistic concurrency version; migration 0006 adds owner/team access indexes and a database constraint for the supported team roles. Opportunity edits and team mutations increment it; stale PATCH requests return 409 rather than overwriting newer data.
 - Opportunity API contract and permission matrix: [docs/api/opportunities.md](api/opportunities.md).
+- Opportunity Kanban and detail UI have been added on the stacked frontend branch: active pipeline selector, stage columns, drag/drop plus an accessible stage selector, paginated opportunity cards, opportunity detail editing, owner/editor-aware read/write controls, and the opportunity team roster/removal controls. The UI uses optimistic versions and reloads the latest server state after a 409 instead of retrying a stale mutation. Frontend CI verification passed: [run 48568611276](https://github.com/shobhit75/ClientSphere/actions/runs/48568611276) completed successfully after the web type fix and dependency patch.
 - Docker Compose for PostgreSQL, Redis, API, web and intelligence; .dockerignore, local-only port binding and environment-based secrets.
 - CI for Compose config, Postgres migration, API integration tests, API TypeScript build, web typecheck/build and Python tests.
 
@@ -34,14 +35,13 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: Kanban UI and activity timeline
+## Next concrete milestone: activity timeline and browser workflow assurance
 
-1. Build the pipeline Kanban board against the verified pipeline and opportunity APIs.
-2. Add drag/drop stage moves using `expectedVersion`; handle 409 conflicts by reloading the opportunity instead of silently overwriting a teammate's change.
-3. Build opportunity detail with amount, company, owner, stage, expected close date and editable team panel.
-4. Add activity timeline and task/call/email/meeting records linked to leads, contacts and opportunities.
-5. Add browser E2E coverage for creating, assigning, closing, reopening and concurrently editing opportunities.
-6. Add import preview/commit and sales dashboards after the opportunity workflow is stable.
+1. Add activity and task/call/email/meeting APIs linked to leads, contacts and opportunities, with tenant-safe permissions and audit history.
+2. Add a user-facing activity timeline to opportunity detail; do not present audit events as customer activity.
+3. Add a tenant-scoped active-member directory so owners and managers can search and add opportunity team members from the UI.
+4. Add browser E2E coverage for creating, assigning, closing, reopening and concurrently editing opportunities, including stale-version conflict recovery.
+5. Add import preview/commit and sales dashboards after the opportunity workflow is stable.
 
 ## Remaining assessment milestones
 
@@ -62,3 +62,17 @@ Verification evidence:
 - Run incident drills and publish RCAs plus regression tests.
 
 AI/agentic extensions remain required across relevant assessments: provider abstraction, grounded retrieval, tenant-aware ingestion, evaluation datasets, authorized tool calling, human approvals, prompt versioning and AI incident response. They must remain optional so CRM workflows continue when model services are unavailable.
+
+
+Frontend branch verification:
+- PR #4 adds the opportunity Kanban and detail workflow on top of PR #3. The branch uses the existing authenticated API client and cookie session; it does not create a second login/session flow.
+- The UI currently supports removing team members for owners/managers, but adding members from a searchable picker awaits a tenant-scoped member-directory endpoint.
+- The activity panel explicitly reports that call/email/meeting/task timeline functionality is not yet implemented; audit rows are not mislabeled as CRM activity.
+- GitHub Actions run [48568611276](https://github.com/shobhit75/ClientSphere/actions/runs/48568611276) passed on the UI + dependency-patch code commit. It passed Compose validation, database migrations, API tests/build, web typecheck/production build and Python tests. The later change to this roadmap file is documentation-only. No production deployment or browser E2E certification is implied by a green build.
+
+
+## Frontend dependency security baseline
+- CI initially reported the web app on Next.js 15.3.3 and React 19.0.0. The web app is on the App Router, so the React Server Components advisories are relevant to its framework dependency chain.
+- Updated the declared web dependencies to Next.js 15.5.29 and React/React DOM 19.0.7. Next.js documents 15.5.29 as its patched 15.x release for the November 3, 2026 security release; React's January 26, 2026 update lists patched React Server Component packages beginning at 19.0.4 for the 19.0 line.
+- References: [Next.js November 2026 Security Release](https://nextjs.org/blog/november-2026-security-release), [React Server Components security update](https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components), [Next.js support policy](https://nextjs.org/support-policy).
+- This is a targeted direct-dependency patch, not a claim that every transitive npm advisory is resolved. The successful CI install still reports 3 npm advisories (1 moderate, 2 high); their package-level details are not yet triaged. A lockfile and recurring full dependency-audit gate are still outstanding.

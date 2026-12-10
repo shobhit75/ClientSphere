@@ -202,6 +202,7 @@ export default function HomePage() {
           <NavButton active={view === "leads"} onClick={() => setView("leads")}>Leads</NavButton>
           <NavButton active={view === "contacts"} onClick={() => setView("contacts")}>Contacts</NavButton>
           <NavButton active={view === "companies"} onClick={() => setView("companies")}>Companies</NavButton>
+          <a href="/opportunities" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Opportunities</a>
         </nav>
 
         {view === "leads" && (
