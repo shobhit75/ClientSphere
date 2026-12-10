@@ -19,6 +19,12 @@ type TestFixture = {
   activityOpportunityId: string;
   activityId: string;
   taskSubject: string;
+  leadId: string;
+  leadName: string;
+  leadActivitySubject: string;
+  contactId: string;
+  contactName: string;
+  contactActivitySubject: string;
   owner: TestUser;
   editor: TestUser;
   candidate: TestUser;
@@ -132,10 +138,27 @@ test.describe("ClientSphere opportunity browser workflows", () => {
       [organizationId, taskSubject, owner.id, activityOpportunityId],
     );
 
+    const leadName = "E2E Lead Profile";
+    const lead = await database.query(
+      "INSERT INTO leads(organization_id,first_name,last_name,email,normalized_email,company_name,source,owner_user_id,created_by_user_id) " +
+      "VALUES ($1,'E2E Lead','Profile',$2,$2,'Northwind','browser-e2e',$3,$3) RETURNING id",
+      [organizationId, "e2e-lead-" + suffix + "@example.test", owner.id],
+    );
+    const contactName = "E2E Contact Profile";
+    const contact = await database.query(
+      "INSERT INTO contacts(organization_id,first_name,last_name,email,job_title,owner_user_id) " +
+      "VALUES ($1,'E2E Contact','Profile',$2,'Director',$3) RETURNING id",
+      [organizationId, "e2e-contact-" + suffix + "@example.test", owner.id],
+    );
+
     fixture = {
       organizationId, pipelineId, qualificationStageId, proposalStageId,
       opportunityId, activityOpportunityId, activityId: activity.rows[0].id as string,
-      taskSubject, owner, editor, candidate, password,
+      taskSubject, leadId: lead.rows[0].id as string, leadName,
+      leadActivitySubject: "E2E Lead activity " + suffix,
+      contactId: contact.rows[0].id as string, contactName,
+      contactActivitySubject: "E2E Contact activity " + suffix,
+      owner, editor, candidate, password,
     };
   });
 
@@ -258,6 +281,36 @@ test.describe("ClientSphere opportunity browser workflows", () => {
       await ownerContext.close();
       await editorContext.close();
     }
+  });
+
+  test("lead and contact profiles expose their own paginated activity timelines", async ({ page }) => {
+    await signIn(page, fixture.owner);
+
+    await page.goto("/leads/" + fixture.leadId);
+    await expect(page.getByRole("heading", { name: fixture.leadName })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Activity timeline" })).toBeVisible();
+    await page.getByLabel("Activity type").selectOption("email");
+    await page.getByLabel("Subject").first().fill(fixture.leadActivitySubject);
+    await page.getByRole("button", { name: "Add activity" }).click();
+    await expect(page.getByRole("status")).toContainText("Activity added");
+    await expect(page.getByText(fixture.leadActivitySubject, { exact: true })).toBeVisible();
+
+    await page.goto("/contacts/" + fixture.contactId);
+    await expect(page.getByRole("heading", { name: fixture.contactName })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Activity timeline" })).toBeVisible();
+    await page.getByLabel("Activity type").selectOption("call");
+    await page.getByLabel("Subject").first().fill(fixture.contactActivitySubject);
+    await page.getByRole("button", { name: "Add activity" }).click();
+    await expect(page.getByRole("status")).toContainText("Activity added");
+    await expect(page.getByText(fixture.contactActivitySubject, { exact: true })).toBeVisible();
+
+    const saved = await database.query(
+      "SELECT lead_id, contact_id, kind FROM activities WHERE organization_id = $1 AND subject = ANY($2::text[]) ORDER BY subject",
+      [fixture.organizationId, [fixture.leadActivitySubject, fixture.contactActivitySubject]],
+    );
+    expect(saved.rows).toHaveLength(2);
+    expect(saved.rows.find((row) => row.lead_id)?.kind).toBe("email");
+    expect(saved.rows.find((row) => row.contact_id)?.kind).toBe("call");
   });
 
   test("opportunity owner can add an active organization member as an editor", async ({ page }) => {

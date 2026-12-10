@@ -217,7 +217,7 @@ export default function HomePage() {
               <div className="divide-y divide-slate-100">
                 {leads.length === 0 ? <p className="p-8 text-center text-sm text-slate-400">No leads match this view yet.</p> : leads.map((lead) => (
                   <article key={lead.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                    <div><p className="font-medium">{lead.firstName} {lead.lastName}</p><p className="mt-1 text-sm text-slate-500">{lead.companyName || "No company"}{lead.email ? " · " + lead.email : ""}</p></div>
+                    <div><a href={"/leads/" + lead.id} className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline">{lead.firstName} {lead.lastName}</a><p className="mt-1 text-sm text-slate-500">{lead.companyName || "No company"}{lead.email ? " · " + lead.email : ""}</p></div>
                     <select aria-label={"Status for " + lead.firstName + " " + lead.lastName} value={lead.status} onChange={(event) => void changeStatus(lead.id, event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs">
                       {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                     </select>
@@ -245,7 +245,7 @@ export default function HomePage() {
               <div className="divide-y divide-slate-100">
                 {contacts.length === 0 ? <p className="p-8 text-center text-sm text-slate-400">No contacts have been added yet.</p> : contacts.map((contact) => (
                   <article key={contact.id} className="px-5 py-4">
-                    <p className="font-medium">{contact.firstName} {contact.lastName}</p>
+                    <a href={"/contacts/" + contact.id} className="font-medium text-indigo-700 hover:text-indigo-900 hover:underline">{contact.firstName} {contact.lastName}</a>
                     <p className="mt-1 text-sm text-slate-500">{[contact.jobTitle, contact.email, contact.phone].filter(Boolean).join(" · ") || "No contact details"}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {contact.companies.length === 0 ? <span className="text-xs text-slate-400">No company relationships</span> : contact.companies.map((company) => (

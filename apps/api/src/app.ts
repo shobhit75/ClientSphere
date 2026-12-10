@@ -12,6 +12,7 @@ import { contactsRouter } from "./routes/contacts";
 import { pipelinesRouter } from "./routes/pipelines";
 import { opportunitiesRouter } from "./routes/opportunities";
 import { opportunityActivitiesRouter } from "./routes/opportunity-activities";
+import { contactActivitiesRouter, entityActivityUpdatesRouter, leadActivitiesRouter } from "./routes/entity-activities";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -31,11 +32,14 @@ app.get("/health/ready", async (_request, response) => {
 });
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/leads", leadsRouter);
+app.use("/api/v1/leads", leadActivitiesRouter);
 app.use("/api/v1/companies", companiesRouter);
 app.use("/api/v1/contacts", contactsRouter);
+app.use("/api/v1/contacts", contactActivitiesRouter);
 app.use("/api/v1/pipelines", pipelinesRouter);
 app.use("/api/v1/opportunities", opportunitiesRouter);
 app.use("/api/v1/opportunities", opportunityActivitiesRouter);
+app.use("/api/v1/activities", entityActivityUpdatesRouter);
 app.use((_request, response) => response.status(404).json({ error: { code: "NOT_FOUND", message: "The requested resource was not found." } }));
 
 const errorHandler: ErrorRequestHandler = (error: unknown, _request, response, _next) => {
