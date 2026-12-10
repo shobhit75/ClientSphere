@@ -3,7 +3,7 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import request from "supertest";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { app } from "../src/app";
 import { pool } from "../src/db/pool";
 import { runIntegrationWorkerBatch } from "../src/services/integrations";
@@ -39,6 +39,28 @@ async function loginCookie(email: string, orgId: string): Promise<string> {
   const header = result.headers["set-cookie"];
   assert.ok(header);
   return (Array.isArray(header) ? header[0] : header).split(";")[0];
+}
+
+
+function postWebhook(
+  webhookId: string,
+  secret: string,
+  eventId: string,
+  payload: Record<string, unknown>,
+  options: { timestamp?: number; signatureOverride?: string } = {},
+) {
+  const timestamp = String(options.timestamp ?? Math.floor(Date.now() / 1000));
+  const signature = options.signatureOverride ?? "sha256=" + createHmac("sha256", secret)
+    .update(timestamp + "." + JSON.stringify(payload))
+    .digest("hex");
+  return request(app).post("/api/v1/integrations/inbound/" + webhookId + "/events")
+    .set({
+      "x-integration-key": secret,
+      "x-provider-event-id": eventId,
+      "x-webhook-timestamp": timestamp,
+      "x-webhook-signature": signature,
+    })
+    .send(payload);
 }
 
 before(async () => {
@@ -95,35 +117,39 @@ test("inbound lead/telephony webhooks and email/calendar sandbox outbox are secu
   assert.equal(invalidKey.status, 401);
 
   const eventId = "website-form-" + suffix;
-  const captured = await request(app).post("/api/v1/integrations/inbound/" + leadWebhookId + "/events")
-    .set("x-integration-key", leadSecret)
-    .set("x-provider-event-id", eventId)
-    .send({
-      firstName: "Asha", lastName: "Sharma", email: "asha-" + suffix + "@example.test",
-      companyName: "Northwind", jobTitle: "Buyer", source: "website",
-    });
+  const capturedPayload = {
+    firstName: "Asha", lastName: "Sharma", email: "asha-" + suffix + "@example.test",
+    companyName: "Northwind", jobTitle: "Buyer", source: "website",
+  };
+  const captured = await postWebhook(leadWebhookId, leadSecret, eventId, capturedPayload);
   assert.equal(captured.status, 201, JSON.stringify(captured.body));
   assert.equal(captured.body.data.created, true);
+
+  const badSignature = await postWebhook(
+    leadWebhookId, leadSecret, "bad-signature-" + suffix, capturedPayload,
+    { signatureOverride: "sha256=" + "0".repeat(64) },
+  );
+  assert.equal(badSignature.status, 401);
+  assert.equal(badSignature.body.error.code, "INVALID_WEBHOOK_SIGNATURE");
+
+  const staleSignature = await postWebhook(
+    leadWebhookId, leadSecret, "stale-signature-" + suffix, capturedPayload,
+    { timestamp: Math.floor(Date.now() / 1000) - 301 },
+  );
+  assert.equal(staleSignature.status, 401);
+  assert.equal(staleSignature.body.error.code, "INVALID_WEBHOOK_SIGNATURE");
   const capturedLeadId = captured.body.data.leadId as string;
 
-  const replay = await request(app).post("/api/v1/integrations/inbound/" + leadWebhookId + "/events")
-    .set("x-integration-key", leadSecret)
-    .set("x-provider-event-id", eventId)
-    .send({
-      firstName: "Asha", lastName: "Sharma", email: "asha-" + suffix + "@example.test",
-      companyName: "Northwind", jobTitle: "Buyer", source: "website",
-    });
+  const replay = await postWebhook(leadWebhookId, leadSecret, eventId, capturedPayload);
   assert.equal(replay.status, 200);
   assert.equal(replay.body.duplicate, true);
   assert.equal(replay.body.data.leadId, capturedLeadId);
 
-  const duplicateLead = await request(app).post("/api/v1/integrations/inbound/" + leadWebhookId + "/events")
-    .set("x-integration-key", leadSecret)
-    .set("x-provider-event-id", "second-form-" + suffix)
-    .send({
-      firstName: "Asha", lastName: "Sharma", email: "ASHA-" + suffix + "@EXAMPLE.TEST",
-      companyName: "Northwind", source: "website",
-    });
+  const duplicatePayload = {
+    firstName: "Asha", lastName: "Sharma", email: "ASHA-" + suffix + "@EXAMPLE.TEST",
+    companyName: "Northwind", source: "website",
+  };
+  const duplicateLead = await postWebhook(leadWebhookId, leadSecret, "second-form-" + suffix, duplicatePayload);
   assert.equal(duplicateLead.status, 201);
   assert.equal(duplicateLead.body.data.created, false);
   assert.equal(duplicateLead.body.data.reason, "duplicate_email");
@@ -140,16 +166,14 @@ test("inbound lead/telephony webhooks and email/calendar sandbox outbox are secu
   const telephonyWebhookId = telephonyWebhook.body.data.id as string;
   const telephonySecret = telephonyWebhook.body.secret as string;
 
-  const call = await request(app).post("/api/v1/integrations/inbound/" + telephonyWebhookId + "/events")
-    .set("x-integration-key", telephonySecret)
-    .set("x-provider-event-id", "call-" + suffix)
-    .send({ eventType: "call.completed", leadId: capturedLeadId, direction: "inbound", summary: "Asked about product pricing." });
+  const callPayload = {
+    eventType: "call.completed", leadId: capturedLeadId,
+    direction: "inbound", summary: "Asked about product pricing.",
+  };
+  const call = await postWebhook(telephonyWebhookId, telephonySecret, "call-" + suffix, callPayload);
   assert.equal(call.status, 201, JSON.stringify(call.body));
   assert.equal(call.body.data.kind, "call");
-  const callReplay = await request(app).post("/api/v1/integrations/inbound/" + telephonyWebhookId + "/events")
-    .set("x-integration-key", telephonySecret)
-    .set("x-provider-event-id", "call-" + suffix)
-    .send({ eventType: "call.completed", leadId: capturedLeadId, direction: "inbound", summary: "Asked about product pricing." });
+  const callReplay = await postWebhook(telephonyWebhookId, telephonySecret, "call-" + suffix, callPayload);
   assert.equal(callReplay.status, 200);
   assert.equal(callReplay.body.duplicate, true);
   const callCount = await pool.query(
@@ -215,9 +239,9 @@ test("inbound lead/telephony webhooks and email/calendar sandbox outbox are secu
   const disabled = await request(app).patch("/api/v1/integrations/webhooks/" + leadWebhookId)
     .set("Cookie", managerCookie).send({ expectedVersion: 1, isEnabled: false });
   assert.equal(disabled.status, 200);
-  const disabledEvent = await request(app).post("/api/v1/integrations/inbound/" + leadWebhookId + "/events")
-    .set("x-integration-key", leadSecret)
-    .set("x-provider-event-id", "after-disable-" + suffix)
-    .send({ firstName: "Disabled", lastName: "Lead" });
+  const disabledEvent = await postWebhook(
+    leadWebhookId, leadSecret, "after-disable-" + suffix,
+    { firstName: "Disabled", lastName: "Lead" },
+  );
   assert.equal(disabledEvent.status, 401);
 });

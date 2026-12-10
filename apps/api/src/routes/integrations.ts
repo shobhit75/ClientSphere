@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { pool } from "../db/pool";
@@ -130,6 +130,31 @@ integrationInboundRouter.post("/inbound/:webhookId/events", async (request, resp
     if (!integration.rowCount || !matchesToken(integrationKey, integration.rows[0].token_hash)) {
       await client.query("ROLLBACK");
       response.status(401).json({ error: { code: "INVALID_INTEGRATION_KEY", message: "The webhook integration is unavailable or its key is invalid." } });
+      return;
+    }
+
+    // Sign the exact JSON bytes with the one-time integration key. The database
+    // stores only its hash; the sender supplies the shared key for verification.
+    const timestampHeader = request.get("x-webhook-timestamp");
+    const signatureHeader = request.get("x-webhook-signature");
+    const rawBody = request.rawBody;
+    const timestampSeconds = timestampHeader ? Number(timestampHeader) : Number.NaN;
+    const signatureMatch = signatureHeader?.match(/^sha256=([a-f0-9]{64})$/i);
+    const signatureIsFresh = Number.isSafeInteger(timestampSeconds) &&
+      Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) <= 300;
+    if (!timestampHeader || !signatureMatch || !rawBody || !signatureIsFresh) {
+      await client.query("ROLLBACK");
+      response.status(401).json({ error: { code: "INVALID_WEBHOOK_SIGNATURE", message: "The webhook signature is missing, malformed or outside the five-minute timestamp window." } });
+      return;
+    }
+    const expectedSignature = createHmac("sha256", integrationKey)
+      .update(timestampHeader + ".")
+      .update(rawBody)
+      .digest();
+    const providedSignature = Buffer.from(signatureMatch[1], "hex");
+    if (!timingSafeEqual(expectedSignature, providedSignature)) {
+      await client.query("ROLLBACK");
+      response.status(401).json({ error: { code: "INVALID_WEBHOOK_SIGNATURE", message: "The webhook signature could not be verified." } });
       return;
     }
 

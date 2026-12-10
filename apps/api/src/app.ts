@@ -23,8 +23,13 @@ export const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
-app.use(express.json({ limit: "1mb" }));
-app.use(pinoHttp({ redact: ["req.headers.authorization", "req.headers.cookie", "req.headers.x-integration-key"] }));
+app.use(express.json({
+  limit: "1mb",
+  verify: (request, _response, buffer) => {
+    request.rawBody = Buffer.from(buffer);
+  },
+}));
+app.use(pinoHttp({ redact: ["req.headers.authorization", "req.headers.cookie", "req.headers.x-integration-key", "req.headers.x-webhook-signature"] }));
 
 app.get("/health/live", (_request, response) => response.json({ status: "ok" }));
 app.get("/health/ready", async (_request, response) => {

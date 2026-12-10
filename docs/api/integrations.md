@@ -56,7 +56,7 @@ Use a `telephony` registration with:
 
 The lead must belong to the same organization as the webhook registration. A call activity and audit event are created transactionally. Duplicate provider event IDs do not create another activity.
 
-The current first slice authenticates webhooks with a high-entropy API key in `X-Integration-Key` and deduplicates using `X-Provider-Event-Id`. It is not a vendor-specific HMAC/timestamp signature implementation. Use HTTPS at the ingress and keep the integration key in the provider's secret store.
+Webhook requests must include the one-time high-entropy key in `X-Integration-Key`, a stable `X-Provider-Event-Id`, a Unix-seconds `X-Webhook-Timestamp`, and an `X-Webhook-Signature` value in the form `sha256=<hex>`. The signature is HMAC-SHA256 using the integration key over the exact bytes `timestamp + "." + raw JSON body`. The server verifies the signature using a constant-time comparison and rejects timestamps more than five minutes from server time. The key is checked against a stored SHA-256 hash; its plaintext is not persisted. Duplicate provider event IDs are still deduplicated transactionally even when a request has a valid signature. Use HTTPS at ingress and retain the key in the provider's secret store.
 
 ## Email and calendar sandbox outbox
 
@@ -96,3 +96,29 @@ The worker processes the PostgreSQL outbox and records a simulated sandbox recei
 - Inbound provider IDs, webhook IDs, lead IDs and delivery idempotency keys are scoped and checked against the tenant.
 - Provider event payloads are not retained wholesale; receipts store normalized outcome metadata.
 - Vendor-specific signature/timestamp verification, OAuth, production email/calendar providers, telephony provider setup, rate limiting at the edge and a management UI remain future work.
+
+## Example sender signing code (Node.js)
+
+~~~js
+import { createHmac } from "node:crypto";
+
+const timestamp = String(Math.floor(Date.now() / 1000));
+const rawBody = JSON.stringify(payload);
+const signature = createHmac("sha256", integrationKey)
+  .update(timestamp + "." + rawBody)
+  .digest("hex");
+
+await fetch(endpointUrl, {
+  method: "POST",
+  headers: {
+    "content-type": "application/json",
+    "x-integration-key": integrationKey,
+    "x-provider-event-id": providerEventId,
+    "x-webhook-timestamp": timestamp,
+    "x-webhook-signature": "sha256=" + signature,
+  },
+  body: rawBody,
+});
+~~~
+
+Do not parse and re-serialize JSON between signing and sending. HMAC covers the exact raw request bytes. The `/integrations` page lets admins and sales managers create or disable endpoints, copy the one-time secret, queue email/calendar sandbox jobs and inspect delivery history.

@@ -157,3 +157,10 @@ The first durable workflow automation slice is implemented on a branch stacked o
 - Require a provider event ID and deduplicate inbound events transactionally. Lead capture uses the existing organization-scoped email uniqueness rule and emits the current lead-created automation event; telephony call completion writes to the existing lead activity timeline.
 - Add validated email and calendar outbox requests with organization-scoped idempotency keys. The current adapter is sandbox-only and records simulated acceptance without network delivery.
 - Keep provider-specific OAuth/API credentials, signed vendor webhook protocols, production mail/calendar delivery, telephony provider setup and an integrations UI as explicit follow-up work.
+
+### Signed webhooks and integrations management UI
+
+- Verify webhook signatures over the exact raw request body with HMAC-SHA256 and a five-minute timestamp window. The server stores only the token hash and uses the presented one-time key to verify the signature.
+- Expose endpoint create/disable and delivery history in the authenticated `/integrations` page; the one-time key is displayed only at creation.
+- Cover signature mismatch and stale timestamp rejection in API tests and endpoint creation/sandbox queueing in browser E2E.
+- Keep real email/calendar delivery and vendor-specific OAuth adapters separate until provider selection and credentials are available.
