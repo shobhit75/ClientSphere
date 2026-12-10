@@ -7,6 +7,7 @@ import { env } from "./config/env";
 import { pool } from "./db/pool";
 import { authRouter } from "./routes/auth";
 import { leadsRouter } from "./routes/leads";
+import { leadScoringRouter } from "./routes/lead-scoring";
 import { companiesRouter } from "./routes/companies";
 import { contactsRouter } from "./routes/contacts";
 import { pipelinesRouter } from "./routes/pipelines";
@@ -33,6 +34,7 @@ app.get("/health/ready", async (_request, response) => {
   }
 });
 app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/leads", leadScoringRouter);
 app.use("/api/v1/leads", leadsRouter);
 app.use("/api/v1/leads", leadActivitiesRouter);
 app.use("/api/v1/companies", companiesRouter);
