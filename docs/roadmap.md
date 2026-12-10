@@ -22,7 +22,7 @@ Implemented in the baseline and this delivery branch:
 - Opportunity assignment rules: admins/managers can read across the organization; sales representatives see owned or team-assigned records; owners and team editors can edit; collaborators are read-only.
 - Opportunity team endpoints add/change/remove collaborator or editor memberships; only managers/admins or the opportunity owner may manage membership.
 - Stage transitions are validated server-side; only managers/admins can reopen closed opportunities or move records between pipelines.
-- Migration 0005 introduces an optimistic concurrency version. Opportunity edits and team mutations increment it; stale PATCH requests return 409 rather than overwriting newer data.
+- Migration 0005 introduces an optimistic concurrency version; migration 0006 adds owner/team access indexes and a database constraint for the supported team roles. Opportunity edits and team mutations increment it; stale PATCH requests return 409 rather than overwriting newer data.
 - Opportunity API contract and permission matrix: [docs/api/opportunities.md](api/opportunities.md).
 - Docker Compose for PostgreSQL, Redis, API, web and intelligence; .dockerignore, local-only port binding and environment-based secrets.
 - CI for Compose config, Postgres migration, API integration tests, API TypeScript build, web typecheck/build and Python tests.
