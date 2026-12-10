@@ -149,3 +149,11 @@ The first durable workflow automation slice is implemented on a branch stacked o
 - Delayed executions are stored in PostgreSQL; the API process polls due work, uses FOR UPDATE SKIP LOCKED, recovers stale leases and retries transient failures up to five times with capped exponential backoff.
 - Execution history and audit events expose outcomes. Automation ancestry and a five-level depth ceiling prevent recursive status-update loops.
 - Exact test and CI status will be recorded in PR #13 after the branch workflow completes. No deployment or third-party messaging integration is claimed.
+
+
+## Assessment 08 first slice: external integration sandbox
+
+- Add tenant-owned lead-capture and telephony webhook registrations, with one-time API keys stored only as SHA-256 hashes and manager/admin role checks.
+- Require a provider event ID and deduplicate inbound events transactionally. Lead capture uses the existing organization-scoped email uniqueness rule and emits the current lead-created automation event; telephony call completion writes to the existing lead activity timeline.
+- Add validated email and calendar outbox requests with organization-scoped idempotency keys. The current adapter is sandbox-only and records simulated acceptance without network delivery.
+- Keep provider-specific OAuth/API credentials, signed vendor webhook protocols, production mail/calendar delivery, telephony provider setup and an integrations UI as explicit follow-up work.
