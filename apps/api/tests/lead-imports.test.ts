@@ -244,3 +244,110 @@ test("imports enforce authentication, tenant scope, mapping integrity and upload
     .set("Cookie", foreignCookie);
   assert.equal(foreignCommit.status, 404);
 });
+
+
+test("import history retention is tenant-scoped, manager-controlled, and purges row payloads without deleting leads", async () => {
+  const defaultPolicy = await request(app).get("/api/v1/lead-imports/retention").set("Cookie", managerCookie);
+  assert.equal(defaultPolicy.status, 200);
+  assert.equal(defaultPolicy.body.data.retentionDays, 90);
+
+  const peerPolicy = await request(app).get("/api/v1/lead-imports/retention").set("Cookie", peerCookie);
+  assert.equal(peerPolicy.status, 403);
+
+  const invalidPolicy = await request(app).put("/api/v1/lead-imports/retention")
+    .set("Cookie", managerCookie).send({ retentionDays: 10 });
+  assert.equal(invalidPolicy.status, 400);
+
+  const peerUpdate = await request(app).put("/api/v1/lead-imports/retention")
+    .set("Cookie", peerCookie).send({ retentionDays: 30 });
+  assert.equal(peerUpdate.status, 403);
+
+  const updatedPolicy = await request(app).put("/api/v1/lead-imports/retention")
+    .set("Cookie", managerCookie).send({ retentionDays: 30 });
+  assert.equal(updatedPolicy.status, 200);
+  assert.equal(updatedPolicy.body.data.retentionDays, 30);
+
+  const preview = await request(app).post("/api/v1/lead-imports/preview")
+    .set("Cookie", managerCookie)
+    .send({
+      fileName: "retention-preview.csv",
+      csvText: "First,Last,Email,Company\nPreview,Only,preview-" + suffix + "@example.test,Northwind",
+      mapping,
+      idempotencyKey: randomUUID(),
+    });
+  assert.equal(preview.status, 201, JSON.stringify(preview.body));
+  const previewId = preview.body.data.id;
+
+  const committedPreview = await request(app).post("/api/v1/lead-imports/preview")
+    .set("Cookie", managerCookie)
+    .send({
+      fileName: "retention-committed.csv",
+      csvText: "First,Last,Email,Company\nCommitted,Lead,committed-" + suffix + "@example.test,Northwind",
+      mapping,
+      idempotencyKey: randomUUID(),
+    });
+  assert.equal(committedPreview.status, 201, JSON.stringify(committedPreview.body));
+  const committedId = committedPreview.body.data.id;
+  const committed = await request(app).post("/api/v1/lead-imports/" + committedId + "/commit")
+    .set("Cookie", managerCookie);
+  assert.equal(committed.status, 200, JSON.stringify(committed.body));
+  assert.equal(committed.body.data.importedRows, 1);
+
+  const importIds = [previewId, committedId];
+  await pool.query(
+    "UPDATE lead_import_jobs SET created_at = now() - interval '31 days' WHERE organization_id = $1 AND id = ANY($2::uuid[])",
+    [orgA, importIds],
+  );
+
+  const summary = await request(app).get("/api/v1/lead-imports/retention").set("Cookie", managerCookie);
+  assert.equal(summary.status, 200);
+  assert.equal(summary.body.data.retentionDays, 30);
+  assert.equal(summary.body.data.pendingImportCount, 2);
+  assert.equal(summary.body.data.pendingRowCount, 2);
+
+  const unconfirmed = await request(app).post("/api/v1/lead-imports/retention/purge")
+    .set("Cookie", managerCookie).send({});
+  assert.equal(unconfirmed.status, 400);
+
+  const peerPurge = await request(app).post("/api/v1/lead-imports/retention/purge")
+    .set("Cookie", peerCookie).send({ confirm: true });
+  assert.equal(peerPurge.status, 403);
+
+  const purged = await request(app).post("/api/v1/lead-imports/retention/purge")
+    .set("Cookie", managerCookie).send({ confirm: true });
+  assert.equal(purged.status, 200, JSON.stringify(purged.body));
+  assert.equal(purged.body.data.purgedImportCount, 2);
+  assert.equal(purged.body.data.purgedRowCount, 2);
+  assert.equal(purged.body.data.historyPreserved, true);
+  assert.equal(purged.body.data.importedLeadsPreserved, true);
+
+  const previewDetail = await request(app).get("/api/v1/lead-imports/" + previewId)
+    .set("Cookie", managerCookie);
+  assert.equal(previewDetail.status, 200);
+  assert.equal(previewDetail.body.data.retentionExpired, true);
+  assert.ok(previewDetail.body.data.rowsPurgedAt);
+  assert.equal(previewDetail.body.rows.length, 0);
+
+  const expiredCommit = await request(app).post("/api/v1/lead-imports/" + previewId + "/commit")
+    .set("Cookie", managerCookie);
+  assert.equal(expiredCommit.status, 410);
+  assert.equal(expiredCommit.body.error.code, "IMPORT_RETENTION_EXPIRED");
+
+  const committedDetail = await request(app).get("/api/v1/lead-imports/" + committedId)
+    .set("Cookie", managerCookie);
+  assert.equal(committedDetail.status, 200);
+  assert.equal(committedDetail.body.rows.length, 0);
+  assert.equal(committedDetail.body.data.result.importedRows, 1);
+
+  const savedLead = await pool.query(
+    "SELECT id FROM leads WHERE organization_id = $1 AND normalized_email = $2",
+    [orgA, ("committed-" + suffix + "@example.test").toLowerCase()],
+  );
+  assert.equal(savedLead.rowCount, 1);
+
+  const foreignPolicy = await request(app).get("/api/v1/lead-imports/retention")
+    .set("Cookie", foreignCookie);
+  assert.equal(foreignPolicy.status, 200);
+  assert.equal(foreignPolicy.body.data.retentionDays, 90);
+  assert.equal(foreignPolicy.body.data.pendingImportCount, 0);
+});

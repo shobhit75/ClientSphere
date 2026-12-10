@@ -20,6 +20,16 @@ The handbook defines 15 required assessments and 1,500 total points. Statuses be
 | 14 | CRM production deployment | Secure hosted multi-tenant CRM, HTTPS, backups and monitoring | Pending; no hosted production environment claimed |
 | 15 | CRM incident simulation | Reproduce, investigate, repair, regression test and RCA | Pending |
 
+
+## Import history and retention delivery (PR #12 candidate)
+
+- Added a dedicated import history screen and link from the CSV import wizard.
+- Added tenant-level import row-data retention settings: default 90 days, configurable from 30 to 365 days by CRM admins and sales managers.
+- Added expired-data counts and an explicit, confirmed purge operation. It deletes preview-row payloads and duplicate details while keeping import summaries, committed results, audit events and already-created leads.
+- Expired previews cannot be committed or re-opened with their row data. Committed results remain available as historical summaries.
+- Added integration coverage for role checks, tenant isolation, invalid policy values, expired previews, row-data deletion and imported-lead preservation.
+- Cleanup is currently manager-triggered; automatic scheduled execution is not claimed.
+
 ## Cross-assessment AI and agentic evidence
 
 The handbook also requires AI/agentic evidence across relevant assessment areas: provider abstraction, prompt/version management, embeddings and tenant-aware retrieval, authorization and prompt-injection tests, deterministic evaluation, bounded agent state, tool allowlists, human approval, cost/latency monitoring and incident recovery. A basic chat UI alone does not meet those requirements.

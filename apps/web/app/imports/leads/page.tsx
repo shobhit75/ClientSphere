@@ -237,7 +237,10 @@ export default function LeadImportPage() {
             <a href="/" className="text-xs font-bold uppercase tracking-[.2em] text-indigo-600">ClientSphere</a>
             <p className="text-sm text-slate-500">Lead import</p>
           </div>
-          <a href="/" className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Back to workspace</a>
+          <div className="flex items-center gap-2">
+            <a href="/imports/history" className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Import history</a>
+            <a href="/" className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">Back to workspace</a>
+          </div>
         </div>
       </header>
 

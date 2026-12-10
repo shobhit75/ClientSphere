@@ -130,6 +130,8 @@ function jobDto(row: Record<string, any>) {
     createdAt: row.created_at,
     committedAt: row.committed_at,
     result: row.result,
+    rowsPurgedAt: row.rows_purged_at ?? null,
+    retentionExpired: Boolean(row.retention_expired || row.rows_purged_at),
   };
 }
 
@@ -145,23 +147,163 @@ function canManageImport(auth: AuthContext, createdByUserId: string): boolean {
   return isImportManager(auth) || auth.userId === createdByUserId;
 }
 
+
+const retentionPolicySchema = z.object({
+  retentionDays: z.number().int().min(30).max(365),
+}).strict();
+const purgeConfirmationSchema = z.object({ confirm: z.literal(true) }).strict();
+
+function retentionExpired(createdAt: string | Date, retentionDays: number, rowsPurgedAt?: string | Date | null): boolean {
+  return Boolean(rowsPurgedAt) ||
+    new Date(createdAt).getTime() <= Date.now() - retentionDays * 86_400_000;
+}
+
+function managerOnly(response: Response, auth: AuthContext): boolean {
+  if (isImportManager(auth)) return true;
+  response.status(403).json({
+    error: { code: "FORBIDDEN", message: "Only CRM admins and sales managers can manage import retention." },
+  });
+  return false;
+}
+
+leadImportsRouter.get("/retention", async (request, response, next) => {
+  if (!managerOnly(response, request.auth!)) return;
+  try {
+    const result = await pool.query(
+      "WITH policy AS (" +
+        " SELECT COALESCE((SELECT retention_days FROM lead_import_retention_policies WHERE organization_id = $1), 90)::int AS retention_days" +
+      "), expired_jobs AS (" +
+        " SELECT j.id FROM lead_import_jobs j CROSS JOIN policy p" +
+        " WHERE j.organization_id = $1 AND j.rows_purged_at IS NULL" +
+        " AND j.created_at <= now() - (p.retention_days * interval '1 day')" +
+      ") " +
+      "SELECT (SELECT retention_days FROM policy) AS retention_days," +
+      " (SELECT count(*)::int FROM expired_jobs) AS pending_import_count," +
+      " (SELECT count(*)::int FROM lead_import_rows r JOIN expired_jobs e ON e.id = r.import_job_id WHERE r.organization_id = $1)::int AS pending_row_count",
+      [request.auth!.organizationId],
+    );
+    response.json({
+      data: {
+        retentionDays: Number(result.rows[0].retention_days),
+        minimumRetentionDays: 30,
+        maximumRetentionDays: 365,
+        pendingImportCount: Number(result.rows[0].pending_import_count),
+        pendingRowCount: Number(result.rows[0].pending_row_count),
+      },
+    });
+  } catch (error) { next(error); }
+});
+
+leadImportsRouter.put("/retention", async (request, response, next) => {
+  if (!managerOnly(response, request.auth!)) return;
+  const parsed = retentionPolicySchema.safeParse(request.body);
+  if (!parsed.success) {
+    validationError(response, "Choose a retention period from 30 to 365 days.");
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "INSERT INTO lead_import_retention_policies(organization_id, retention_days, updated_at)" +
+      " VALUES ($1, $2, now())" +
+      " ON CONFLICT (organization_id) DO UPDATE SET retention_days = EXCLUDED.retention_days, updated_at = now()",
+      [request.auth!.organizationId, parsed.data.retentionDays],
+    );
+    await client.query(
+      "INSERT INTO audit_events(organization_id, actor_user_id, entity_type, entity_id, action, metadata)" +
+      " VALUES ($1, $2, 'organization', $1, 'lead_import.retention_updated', $3::jsonb)",
+      [request.auth!.organizationId, request.auth!.userId, JSON.stringify({ retentionDays: parsed.data.retentionDays })],
+    );
+    await client.query("COMMIT");
+    response.json({ data: { retentionDays: parsed.data.retentionDays } });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
+});
+
+leadImportsRouter.post("/retention/purge", async (request, response, next) => {
+  if (!managerOnly(response, request.auth!)) return;
+  if (!purgeConfirmationSchema.safeParse(request.body).success) {
+    validationError(response, "Confirm the purge explicitly with { confirm: true }.");
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const policy = await client.query(
+      "SELECT COALESCE((SELECT retention_days FROM lead_import_retention_policies WHERE organization_id = $1), 90)::int AS retention_days",
+      [request.auth!.organizationId],
+    );
+    const days = Number(policy.rows[0].retention_days);
+    const expired = await client.query(
+      "SELECT id FROM lead_import_jobs" +
+      " WHERE organization_id = $1 AND rows_purged_at IS NULL" +
+      " AND created_at <= now() - ($2 * interval '1 day')" +
+      " FOR UPDATE SKIP LOCKED",
+      [request.auth!.organizationId, days],
+    );
+    const importIds = expired.rows.map((row: { id: string }) => row.id);
+    let deletedRows = 0;
+    if (importIds.length) {
+      const deleted = await client.query(
+        "DELETE FROM lead_import_rows WHERE organization_id = $1 AND import_job_id = ANY($2::uuid[])",
+        [request.auth!.organizationId, importIds],
+      );
+      deletedRows = deleted.rowCount ?? 0;
+      await client.query(
+        "UPDATE lead_import_jobs SET rows_purged_at = now()" +
+        " WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND rows_purged_at IS NULL",
+        [request.auth!.organizationId, importIds],
+      );
+      await client.query(
+        "INSERT INTO audit_events(organization_id, actor_user_id, entity_type, entity_id, action, metadata)" +
+        " VALUES ($1, $2, 'organization', $1, 'lead_import.rows_purged', $3::jsonb)",
+        [request.auth!.organizationId, request.auth!.userId, JSON.stringify({
+          retentionDays: days,
+          importCount: importIds.length,
+          rowCount: deletedRows,
+        })],
+      );
+    }
+    await client.query("COMMIT");
+    response.json({
+      data: {
+        retentionDays: days,
+        purgedImportCount: importIds.length,
+        purgedRowCount: deletedRows,
+        historyPreserved: true,
+        importedLeadsPreserved: true,
+      },
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
+});
+
 leadImportsRouter.get("/", async (request, response, next) => {
   try {
     const page = Math.max(1, Number.parseInt(String(request.query.page ?? "1"), 10) || 1);
     const pageSize = Math.min(50, Math.max(1, Number.parseInt(String(request.query.pageSize ?? "20"), 10) || 20));
     const manager = isImportManager(request.auth!);
-    const ownerFilter = manager ? "" : " AND created_by_user_id = $2";
+    const ownerFilter = manager ? "" : " AND j.created_by_user_id = $2";
     const values: unknown[] = manager
       ? [request.auth!.organizationId]
       : [request.auth!.organizationId, request.auth!.userId];
     const count = await pool.query(
-      "SELECT count(*)::int AS total FROM lead_import_jobs WHERE organization_id = $1" + ownerFilter,
+      "SELECT count(*)::int AS total FROM lead_import_jobs j WHERE j.organization_id = $1" + ownerFilter,
       values,
     );
     values.push(pageSize, (page - 1) * pageSize);
     const rows = await pool.query(
-      "SELECT * FROM lead_import_jobs WHERE organization_id = $1" + ownerFilter +
-      " ORDER BY created_at DESC, id DESC LIMIT $" + (values.length - 1) + " OFFSET $" + values.length,
+      "SELECT j.*, (j.rows_purged_at IS NOT NULL OR j.created_at <= now() - (COALESCE(p.retention_days, 90) * interval '1 day')) AS retention_expired" +
+      " FROM lead_import_jobs j LEFT JOIN lead_import_retention_policies p ON p.organization_id = j.organization_id" +
+      " WHERE j.organization_id = $1" + ownerFilter +
+      " ORDER BY j.created_at DESC, j.id DESC LIMIT $" + (values.length - 1) + " OFFSET $" + values.length,
       values,
     );
     response.json({
@@ -230,13 +372,24 @@ leadImportsRouter.post("/preview", async (request, response, next) => {
     if (existing.rowCount) {
       const job = existing.rows[0];
       const allowed = canManageImport(request.auth!, job.created_by_user_id);
-      const sameRequest = job.csv_sha256.trim() === csvSha256 &&
-        JSON.stringify(stableMapping(job.mapping as Mapping)) === JSON.stringify(mapping);
-      await client.query("ROLLBACK");
+      const policy = await client.query(
+        "SELECT COALESCE((SELECT retention_days FROM lead_import_retention_policies WHERE organization_id = $1), 90)::int AS retention_days",
+        [organizationId],
+      );
+      const expired = retentionExpired(job.created_at, Number(policy.rows[0].retention_days), job.rows_purged_at);
       if (!allowed) {
+        await client.query("ROLLBACK");
         response.status(404).json({ error: { code: "IMPORT_NOT_FOUND", message: "Lead import was not found." } });
         return;
       }
+      if (expired) {
+        await client.query("ROLLBACK");
+        response.status(410).json({ error: { code: "IMPORT_RETENTION_EXPIRED", message: "This import's row data has expired and can no longer be previewed or committed." } });
+        return;
+      }
+      const sameRequest = job.csv_sha256.trim() === csvSha256 &&
+        JSON.stringify(stableMapping(job.mapping as Mapping)) === JSON.stringify(mapping);
+      await client.query("ROLLBACK");
       if (!sameRequest) {
         response.status(409).json({
           error: { code: "IMPORT_IDEMPOTENCY_KEY_REUSED", message: "This idempotency key was already used for different CSV content or mapping." },
@@ -407,6 +560,12 @@ leadImportsRouter.get("/:importId", async (request, response, next) => {
       return;
     }
 
+    const retention = await pool.query(
+      "SELECT COALESCE((SELECT retention_days FROM lead_import_retention_policies WHERE organization_id = $1), 90)::int AS retention_days",
+      [organizationId],
+    );
+    const retentionDays = Number(retention.rows[0].retention_days);
+    const expired = retentionExpired(job.rows[0].created_at, retentionDays, job.rows[0].rows_purged_at);
     const page = Math.max(1, Number.parseInt(String(request.query.page ?? "1"), 10) || 1);
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(request.query.pageSize ?? "50"), 10) || 50));
     const status = request.query.status;
@@ -415,6 +574,14 @@ leadImportsRouter.get("/:importId", async (request, response, next) => {
       !["valid", "invalid", "duplicate", "imported"].includes(status)
     )) {
       validationError(response, "Choose a valid import-row status.");
+      return;
+    }
+    if (expired) {
+      response.json({
+        data: { ...jobDto(job.rows[0]), retentionExpired: true, retentionDays },
+        rows: [],
+        meta: { page, pageSize, total: 0 },
+      });
       return;
     }
     const values: unknown[] = [organizationId, request.params.importId];
@@ -469,6 +636,16 @@ leadImportsRouter.post("/:importId/commit", async (request, response, next) => {
     if (job.status === "committed") {
       await client.query("ROLLBACK");
       response.json({ data: job.result, alreadyCommitted: true });
+      return;
+    }
+
+    const retention = await client.query(
+      "SELECT COALESCE((SELECT retention_days FROM lead_import_retention_policies WHERE organization_id = $1), 90)::int AS retention_days",
+      [request.auth!.organizationId],
+    );
+    if (retentionExpired(job.created_at, Number(retention.rows[0].retention_days), job.rows_purged_at)) {
+      await client.query("ROLLBACK");
+      response.status(410).json({ error: { code: "IMPORT_RETENTION_EXPIRED", message: "This preview has expired and can no longer be committed." } });
       return;
     }
 
