@@ -46,7 +46,7 @@ The endpoint returns:
           "currency": "INR",
           "opportunityCount": 4,
           "amount": "250000.00",
-          "weightedAmount": "137500.0000000000000000"
+          "weightedAmount": "137500.00"
         }
       ],
       "stages": [
