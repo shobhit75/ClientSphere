@@ -35,18 +35,18 @@ Verification evidence:
 - Opportunity delivery CI: [run 48564132236](https://github.com/shobhit75/ClientSphere/actions/runs/48564132236) completed successfully at the documented API branch head.
 - That run passed Compose validation, migrations 0001–0006, the API integration suite (including opportunity tenant visibility, owner assignment, editor/collaborator permissions, close/reopen rules, stale-version rejection, concurrent updates and direct-SQL team-role rejection), API build, web typecheck/build and FastAPI tests.
 
-## Next concrete milestone: complete CRM entity coverage and expand browser assurance
+## Next concrete milestone: data import and lead-processing workflow
 
-1. Extend activity associations from opportunities to leads and contacts, preserving tenant scope and audit history.
-2. Add timeline pagination, activity filtering and activity edit controls; the current opportunity page loads the latest 100 records.
-3. Extend browser E2E coverage to opportunity creation, manager assignment, closed-won/closed-lost transitions and reopening.
-4. Add import preview/commit, deduplication review and sales dashboards after the core CRM entity workflows are stable.
-5. Add recurring security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
+1. Build CSV upload, schema mapping, preview, row-level validation and a transactional import commit path.
+2. Add duplicate-candidate review using normalized email and explainable match signals; do not silently merge customer records.
+3. Add a durable import job record and idempotent retry behavior before introducing a background worker.
+4. Extend browser E2E coverage to import preview/commit, opportunity creation and closed-won/closed-lost manager journeys.
+5. Continue security/dependency scans and publish retained Playwright traces/screenshots for failed CI runs.
 
 ## Remaining assessment milestones
 
-- Complete Assessment 01 with opportunity detail, timeline, import wizard and sales dashboards.
-- Complete Assessment 02 with pipelines, opportunities, activities, imports and automation APIs.
+- Complete Assessment 01 with import wizard and sales dashboards; lead/contact and opportunity timelines are implemented but still need broader browser/accessibility coverage.
+- Complete Assessment 02 with imports and automation APIs; pipelines, opportunities and lead/contact/opportunity activities are implemented.
 - Complete Assessment 03 with custom fields, stronger deduplication, concurrent edits and full audit coverage.
 - Complete Assessment 04 with team sharing, field restrictions and audit access controls.
 - Build Python CSV lead processing, normalization, candidate detection and explainable scoring.
@@ -95,3 +95,12 @@ Frontend branch verification:
 - The opportunity and activity concurrency scenarios are intentionally tested separately because opportunity `version` and activity `version` are independent concurrency domains.
 - CI evidence on the same commit includes 26/26 API tests, successful API/web production builds, Python tests, `npm ci` and 0 moderate-or-higher npm audit findings.
 - PR #6 adds this browser-assurance milestone on top of PR #5. No pull request in the stacked sequence has been merged or deployed by this work.
+
+
+## Lead and contact activity delivery (PR #7)
+- The initial relational model already included nullable `lead_id`, `contact_id` and `opportunity_id` references with a one-parent check and composite organization foreign keys. This milestone therefore extends the application layer rather than changing the relationship model.
+- Added migration 0008 with tenant/parent/date indexes and filtered kind indexes for lead and contact timelines.
+- Added authenticated, organization-scoped timeline read/create routes for leads and contacts. Writes follow the record owner/manager policy; manager/admin-only assignment verifies the assignee is an active member of the same organization.
+- Added a shared optimistic-version update route for lead/contact activities, including task completion/reopening, activity owner/creator updates and transactional audit events. Opportunity updates retain their separate team-aware permission path.
+- Added lead and contact profile pages with a shared activity timeline UI, type filtering, pagination, subject/body editing and task completion/reopening. Directory entries link to their detail pages.
+- Added API integration tests and a production-browser test for creating a lead email activity and a contact call activity. PR #7 CI verification is pending; no production deployment is implied.
