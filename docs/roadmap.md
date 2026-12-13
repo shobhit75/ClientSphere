@@ -21,6 +21,8 @@ Verification evidence:
 - It passed Compose config validation, migration, API integration tests (including revocable sessions, contact-company M:N, cross-tenant reads and atomic rollback), API build, web typecheck, Next.js production build and FastAPI tests.
 - This verifies the checks listed above. It does not prove full Compose runtime, real external integrations, load/security certification or production deployment.
 
+- Mail automation: per-user Gmail sender (encrypted app password), one-off and daily/weekly/monthly/yearly scheduled email, claim-based scheduler with bounded retries, delivery history, cron trigger endpoint and web tab. See [docs/mail-automation.md](mail-automation.md).
+
 ## Next concrete milestone: pipeline and opportunity workflow
 
 1. Add organization-scoped pipeline and stage APIs, with database enforcement that an opportunity's stage belongs to the selected pipeline.

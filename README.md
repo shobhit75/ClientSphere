@@ -13,6 +13,8 @@ ClientSphere is an assessment project for Orion LMS Project 06. The implementati
 - Redis: queue/cache infrastructure. The API owns business records; background jobs must be idempotent.
 - Docker Compose: local development dependencies and application services.
 
+Mail automation (scheduled and recurring Gmail sends) is documented in [docs/mail-automation.md](docs/mail-automation.md).
+
 See [docs/architecture.md](docs/architecture.md), [docs/roadmap.md](docs/roadmap.md) and [docs/assessment-matrix.md](docs/assessment-matrix.md).
 
 ## Local setup

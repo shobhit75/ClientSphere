@@ -2,6 +2,7 @@
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { MailAutomation } from "./MailAutomation";
 
 type Session = {
   user: { id: string; email: string; fullName: string };
@@ -24,7 +25,7 @@ type Contact = {
   phone: string | null; jobTitle: string | null; companies: ContactCompany[];
 };
 type Collection<T> = { data: T[]; meta: { page: number; pageSize: number; total: number } };
-type View = "leads" | "contacts" | "companies";
+type View = "leads" | "contacts" | "companies" | "mail";
 
 const statusLabels: Record<string, string> = {
   new: "New", contacted: "Contacted", qualified: "Qualified",
@@ -202,7 +203,10 @@ export default function HomePage() {
           <NavButton active={view === "leads"} onClick={() => setView("leads")}>Leads</NavButton>
           <NavButton active={view === "contacts"} onClick={() => setView("contacts")}>Contacts</NavButton>
           <NavButton active={view === "companies"} onClick={() => setView("companies")}>Companies</NavButton>
+          <NavButton active={view === "mail"} onClick={() => setView("mail")}>Mail automation</NavButton>
         </nav>
+
+        {view === "mail" && <MailAutomation />}
 
         {view === "leads" && (
           <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
